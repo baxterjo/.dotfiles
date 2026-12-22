@@ -21,16 +21,13 @@ map("n", "<leader>gp", "<cmd>Neogit push<cr>", { desc = "Git Neogit Push" })
 
 map("n", "<leader>dd", vim.diagnostic.setloclist, { desc = "LSP diagnostic loclist" })
 
-map("n", "<C-h>", "<cmd>TmuxNavigateLeft<CR>", { desc = "Window Left" })
-map("n", "<C-j>", "<cmd>TmuxNavigateDown<CR>", { desc = "Window Down" })
-map("n", "<C-k>", "<cmd>TmuxNavigateUp<CR>", { desc = "Window Up" })
-map("n", "<C-l>", "<cmd>TmuxNavigateRight<CR>", { desc = "Window Right" })
-
--- Terminal mode navigation
-map("t", "<C-h>", "<cmd>TmuxNavigateLeft<CR>", { desc = "Window Left" })
-map("t", "<C-j>", "<cmd>TmuxNavigateDown<CR>", { desc = "Window Down" })
-map("t", "<C-k>", "<cmd>TmuxNavigateUp<CR>", { desc = "Window Up" })
-map("t", "<C-l>", "<cmd>TmuxNavigateRight<CR>", { desc = "Window Right" })
+-- Window navigation that crosses into tmux / Rex panes at nvim's edge
+local nav = require("configs.navigator")
+for key, desc in pairs({ h = "Window Left", j = "Window Down", k = "Window Up", l = "Window Right" }) do
+  map({ "n", "t" }, "<C-" .. key .. ">", function()
+    nav.navigate(key)
+  end, { desc = desc })
+end
 
 map("n", "<leader>ti", function()
   vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled())
