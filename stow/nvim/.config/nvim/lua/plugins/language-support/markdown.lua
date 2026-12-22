@@ -28,7 +28,7 @@ return {
     dependencies = { "selimacerbas/kitehost.nvim" },
     -- Upstream's README omits these, but this config sets `defaults = { lazy = true }`,
     -- so the plugin needs an explicit trigger or its commands are never registered.
-    cmd = { "MdKite", "MarkdownPreview" },
+    cmd = { "MdKite", "MarkdownPreview", "MarkdownPreviewRefresh", "MarkdownPreviewStop" },
     keys = {
       {
         "<leader>cp",
