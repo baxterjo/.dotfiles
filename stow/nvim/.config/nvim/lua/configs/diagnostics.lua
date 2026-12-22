@@ -29,7 +29,7 @@ function M.toggle()
 end
 
 function M.keymap()
-  vim.keymap.set("n", "<leader>td", M.toggle, { desc = "Toggle diagnostic float on hover" })
+  vim.keymap.set("n", "<leader>te", M.toggle, { desc = "Toggle diagnostic float on hover" })
 end
 
 return M

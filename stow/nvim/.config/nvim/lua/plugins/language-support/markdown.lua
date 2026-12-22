@@ -28,7 +28,7 @@ return {
     dependencies = { "selimacerbas/kitehost.nvim" },
     -- Upstream's README omits these, but this config sets `defaults = { lazy = true }`,
     -- so the plugin needs an explicit trigger or its commands are never registered.
-    cmd = { "MdKite" },
+    cmd = { "MdKite", "MarkdownPreview" },
     keys = {
       {
         "<leader>cp",
@@ -46,6 +46,10 @@ return {
         debounce_ms = 300,
         mermaid_elk = true,
       })
+      -- Alias: `:MarkdownPreview` == `:MdKite start`; extra args pass through (e.g. `:MarkdownPreview stop`).
+      vim.api.nvim_create_user_command("MarkdownPreview", function(cmd)
+        vim.cmd("MdKite " .. (cmd.args ~= "" and cmd.args or "start"))
+      end, { nargs = "*", desc = "Markdown Preview (MdKite)" })
     end,
   },
   {
