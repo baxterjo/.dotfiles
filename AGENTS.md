@@ -12,4 +12,8 @@ The purpose of the `.dotfiles` repository is twofold:
 - To sync configuration changes across all machines that have this repository checked out.
   e.g.: When I make a change to my neovim configuration on one machine, I should get it on another after pulling from remote.
 
-## 
+## Privacy
+
+This repository is public on github so under NO CIRCUMSTANCES will any secret or machine specific configuration be saved to this repository.
+Depending on the application, many configurations have the ability to include an second file for machine local settings.
+Those should be used when applicable for machine specific configuration.
