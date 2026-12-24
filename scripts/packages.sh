@@ -24,6 +24,7 @@ packages=(
   neovim
   nmap
   openssl
+  pi-coding-agent # https://pi.dev
   pinentry-mac
   protobuf
   python3

@@ -6,6 +6,17 @@ stow/nvim/.config/nvim/lazy-lock.json
 # Any config file that is local to this machine gets ignored.
 stow/**/*local*
 
+# Only share Pi preferences and custom resources, never auth or runtime data.
+stow/pi/.pi/agent/*
+!stow/pi/.pi/agent/settings.json
+!stow/pi/.pi/agent/AGENTS.md
+!stow/pi/.pi/agent/keybindings.json
+!stow/pi/.pi/agent/extensions/
+!stow/pi/.pi/agent/skills/
+!stow/pi/.pi/agent/prompts/
+!stow/pi/.pi/agent/themes/
+stow/pi/**/node_modules/
+
 # Only keep ssh config files
 stow/ssh/.ssh/*
 !stow/ssh/.ssh/config

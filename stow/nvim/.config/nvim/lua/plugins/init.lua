@@ -50,7 +50,7 @@ return {
       })
     end,
     opts = {
-      provider = "claude-agent-acp",
+      provider = "pi-acp",
       windows = { position = "right", width = "30%" },
       diff_preview = { enabled = true, layout = "split" },
       keymaps = { widget = { switch_model = "<leader>am" } },

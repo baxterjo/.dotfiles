@@ -1,0 +1,9 @@
+{
+  "packages": [
+    "npm:@narumitw/pi-plan-mode"
+  ],
+  "lastChangelogVersion": "1.11.0",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:@narumitw/pi-plan-mode\",\"scope\":\"user\"}": "0.68.0"
+  }
+}

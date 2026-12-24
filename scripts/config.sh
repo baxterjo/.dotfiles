@@ -45,6 +45,9 @@ stow_dotfiles() {
     mkdir -p "$HOME/$d"
   done
 
+  # Keep Pi credentials and sessions local; never clear or fold this directory.
+  mkdir -p "$HOME/.pi/agent"
+
   # shellcheck disable=SC2155
   local to_stow="$(find stow -maxdepth 1 -type d -mindepth 1 | awk -F "/" '{print $NF}' ORS=' ')"
   local to_stow=${to_stow%?} # remove trailing space
