@@ -6,36 +6,48 @@
 /_____/\____/\__/_/ /_/_/\___/____/
 ```
 
-[![shellcheck](https://github.com/protiumx/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
+[![shellcheck](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 My dotfiles to set up a dev environment in a **MacOS** or **Ubuntu** machine.
 Summary:
+
 - Installs all the packages and apps I use
 - [stows](https://www.gnu.org/software/stow/) all config files
 - Sets all my preferred MacOS configurations
 
 ## Apps
+
 Main apps:
-- Terminal: [Wezterm](https://wezfurlong.org/wezterm/) and [tmux](https://github.com/tmux/tmux)
+
+- Terminal: [Rex](https://www.superlogical.com/rex) OR [Ghostty](https://ghostty.org/) and [tmux](https://github.com/tmux/tmux)
+- Shell: [zsh](https://www.zsh.org/)
 - Text Editor: [neovim](https://neovim.io/)
-- Browser: Firefox
+- Browser: [Firefox](https://www.firefox.com/en-US/)
 
 For more details check the [apps](./scripts/apps.sh) script.
 
 ## Neovim Plugins
 
 Base Config:
+
 - [NvChad](https://nvchad.com/)
 
 Main plugins:
+
 - [Telescope](https://github.com/nvim-telescope/telescope.nvim)
 - [Mason](https://github.com/williamboman/mason.nvim)
 
 Plugins are managed with [lazy.nvim](https://github.com/folke/lazy.nvim).
 Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 
-### CLI
+## Package Manager
+
+This repo uses [homebrew](https://brew.sh/) and [linuxbrew](https://docs.brew.sh/Homebrew-on-Linux) wherever possible to reduce redundancy in the installation scripts.
+If hombrew is determined not to be a viable option for installation of an app or CLI, the operating system's default package manager is used.
+
+## CLI
+
 All CLI apps are listed in the [packages](./scripts/packages.sh) script.
 CLIs from other sources like `cargo` are listed in [cli](./scripts/cli.sh) script.
 
@@ -45,6 +57,7 @@ CLIs from other sources like `cargo` are listed in [cli](./scripts/cli.sh) scrip
 > Please review the scripts and packages that are installed and settings before running the install script
 
 For a full installation, run the `dotfiles` script:
+
 ```sh
 # Linux
 curl \
@@ -54,14 +67,17 @@ curl \
     https://raw.githubusercontent.com/baxterjo/.dotfiles/main/dotfiles \
     | bash
 ```
+
 To install only config:
 
 1. Clone this repository
-2. CD into the repository
-3. Run
+1. CD into the repository
+1. Run
+
 ```sh
 stow -d stow --verbose 1 --target "${HOME}" "to_stow"
 ```
+
 ## Installing on Remote Machines
 
 To install just tmux, neovim, and their configs on a remote macOS or Debian machine:
@@ -89,6 +105,7 @@ stow -nSv nvim
 ```
 
 ## License / Credits
+
 Big thanks to Bryan Mayo for providing the base repository that this one is forked from.
 
 Licensed under MIT, © Brian Mayo 2025: https://protiumx.dev
