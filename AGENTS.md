@@ -4,6 +4,8 @@
 
 This repository is the shared config setup for me, github user `baxterjo`.
 I use it across all of the machines I use for software development and software execution.
+The repository is meant to be both operating system AND LLM provider agnostic.
+It uses Pi as an LLM harness to decouple from an LLM provider as much as possible.
 
 The purpose of the `.dotfiles` repository is twofold:
 
@@ -15,5 +17,9 @@ The purpose of the `.dotfiles` repository is twofold:
 ## Privacy
 
 This repository is public on github so under NO CIRCUMSTANCES will any secret or machine specific configuration be saved to this repository.
-Depending on the application, many configurations have the ability to include an second file for machine local settings.
+
+## Shared and Local Config
+
+Whenever possible this repository tries to group configuration that is shared between machines.
+Depending on the application, many configurations have the ability to include a second file for machine specific settings.
 Those should be used when applicable for machine specific configuration.
