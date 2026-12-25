@@ -45,8 +45,16 @@ case $name in
     # effect of this fake download is exposing Brew at the requested prefix.
     printf 'mkdir -p %q; ln -s %q %q\n' "$MOCK_ROOT/$MOCK_BOOTSTRAP_PREFIX/bin" \
       "$MOCK_ROOT/driver" "$MOCK_ROOT/$MOCK_BOOTSTRAP_PREFIX/bin/brew" ;;
+  rustup-init)
+    mkdir -p "$HOME/.cargo/bin"
+    ln -s "$MOCK_ROOT/driver" "$HOME/.cargo/bin/rustup" ;;
   rustup)
-    if [[ $1 == run && $3 == rustc && ${MOCK_STABLE_MISSING:-} == 1 ]]; then exit 2; fi ;;
+    case $1 in
+      which) printf '%s/stable/bin/rustc\n' "$MOCK_ROOT" ;;
+      run)
+        if [[ $3 == rustc && ${MOCK_STABLE_MISSING:-} == 1 ]]; then exit 2; fi
+        if [[ $3 == cargo && $PATH != "$MOCK_ROOT/stable/bin:"* ]]; then exit 2; fi ;;
+    esac ;;
   stow) [[ ${MOCK_STOW_FAIL:-} != 1 ]] || exit 2 ;;
   xcode-select) [[ ${MOCK_XCODE_FAIL:-} != 1 ]] || exit 2 ;;
   npm|defaults|nvram|ssh-keygen|ssh-add) ;;

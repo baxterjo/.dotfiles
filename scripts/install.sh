@@ -211,7 +211,7 @@ try_native() {
 }
 
 setup_rust() {
-  local context=$1 prefix
+  local context=$1 prefix rustc
   if [[ -d $HOME/.cargo/bin ]]; then export PATH="$HOME/.cargo/bin:$PATH"; fi
   if ! command -v rustup >/dev/null && ! command -v rustup-init >/dev/null; then
     # Modern Brew rustup is keg-only; older releases may expose rustup-init.
@@ -226,10 +226,14 @@ setup_rust() {
   if ! rustup run stable rustc --version >/dev/null 2>&1; then
     run "$context" rustup toolchain install stable --profile minimal --no-self-update
   fi
+  # Brew's keg-only rustup may not provide the rustc/rustdoc proxies Cargo
+  # expects on PATH. Use the selected toolchain's binaries, not system Rust.
+  rustc=$(rustup which --toolchain stable rustc) || command_failed "$context" rustup which --toolchain stable rustc
+  stable_bin=${rustc%/*}
 }
 
 full_packages() {
-  local i j key tier selected context tried=''
+  local i j key tier selected context stable_bin tried=''
   local -a seen=() deferred=()
   for i in "${!manifest_line[@]}"; do
     matches "$i" && [[ ${manifest_phase[i]} == packages ]] || continue
@@ -270,7 +274,7 @@ full_packages() {
       cargo)
         local -a args=("${manifest_package[i]}")
         if [[ -n ${manifest_option[i]} ]]; then args+=("${manifest_option[i]}"); fi
-        run "$context" rustup run stable cargo install "${args[@]}" ;;
+        PATH="$stable_bin:$PATH" run "$context" rustup run stable cargo install "${args[@]}" ;;
       npm)
         command -v npm >/dev/null || fail "$context: npm not found; declare its runtime in packages"
         run "$context" npm install --global "${manifest_package[i]}" ;;
