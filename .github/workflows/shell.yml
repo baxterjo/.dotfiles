@@ -18,7 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y shellcheck stow
       - name: Syntax and ShellCheck
         run: bash tests/check_shell.sh
       - name: Manifest fixtures
         run: bash tests/test_manifest.sh
+      - name: Installer fixtures
+        run: bash tests/test_install.sh

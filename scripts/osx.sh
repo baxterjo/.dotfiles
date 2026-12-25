@@ -1,5 +1,7 @@
+#!/usr/bin/env bash
+
 setup_osx() {
-  info "Configuring MacOS default settings"
+  printf 'Configuring macOS defaults\n'
 
   # Avoid creating .DS_Store files on network volumes
   defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
@@ -42,4 +44,16 @@ setup_osx() {
 
   # Disable startup sound
   sudo nvram SystemAudioVolume=%01
+}
+
+setup_github_ssh() {
+  # Preserve the existing opt-in, but never print its value or use it as a
+  # public key comment. Let ssh-keygen prompt for the actual passphrase.
+  if [[ -z ${SSH_PASSPHRASE+x} || ! -t 0 ]]; then return; fi
+  local key=$HOME/.ssh/id_ed25519
+  if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
+    ssh-keygen -t ed25519 -f "$key"
+  fi
+  ssh-add --apple-use-keychain "$key"
+  printf 'To add your key to GitHub: pbcopy < ~/.ssh/id_ed25519.pub\n'
 }
