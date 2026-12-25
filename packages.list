@@ -1,0 +1,81 @@
+# phase platform profile key provider package [args...]
+# Linuxbrew prerequisites: selected only when Brew is missing.
+bootstrap linux full build-essential apt build-essential
+bootstrap linux full ca-certificates apt ca-certificates
+bootstrap linux full curl apt curl
+bootstrap linux full file apt file
+bootstrap linux full git apt git
+bootstrap linux full procps apt procps
+
+packages all full bat brew-formula bat # Syntax-highlighted cat
+packages all full black brew-formula black # Python formatter
+packages all full bottom brew-formula bottom # System monitor
+packages all full buf brew-formula buf
+packages all full cmake brew-formula cmake
+packages all full ctags brew-formula ctags
+packages all full curl brew-formula curl
+packages all full eza brew-formula eza # File listing
+packages all full fd brew-formula fd # File search
+packages all full ffmpeg brew-formula ffmpeg # Media manipulation
+packages all full figlet brew-formula figlet # ASCII art
+packages all full fzf brew-formula fzf
+packages all full git brew-formula git
+packages linux both git apt git
+packages all full git-delta brew-formula git-delta
+packages all full gpg brew-formula gnupg # Brew's gpg alias
+packages all full hyperfine brew-formula hyperfine # Benchmarking
+packages all full imagemagick brew-formula imagemagick
+packages all full isort brew-formula isort
+packages all full jq brew-formula jq
+# lf was not enabled in the previous inventory.
+packages all full llvm brew-formula llvm
+packages all full luarocks brew-formula luarocks
+packages macos full mas brew-formula mas # Mac App Store CLI
+packages all full neovim brew-formula neovim
+packages linux remote neovim apt neovim # Distro version may be too old for plugins
+packages all full nmap brew-formula nmap
+packages all full openssl brew-formula openssl@4 # Brew's openssl alias
+packages all full pi-coding-agent brew-formula pi-coding-agent
+packages macos full pinentry brew-formula pinentry-mac
+packages linux full pinentry brew-formula pinentry
+packages linux full pinentry apt pinentry-curses
+packages all full protobuf brew-formula protobuf
+packages all full python3 brew-formula python@3.15 # Brew's python3 alias
+packages all full ripgrep brew-formula ripgrep
+packages all full rust-analyzer brew-formula rust-analyzer
+packages all full rustup brew-formula rustup
+packages all full sd brew-formula sd # Search and replace
+packages all full shellcheck brew-formula shellcheck
+packages all full stow brew-formula stow
+packages linux both stow apt stow
+packages all full stylua brew-formula stylua
+packages macos full telnet brew-formula telnet # Brew formula requires macOS
+packages all full tmux brew-formula tmux
+packages linux both tmux apt tmux
+packages all full wget brew-formula wget
+packages all full zinit brew-formula zinit # Zsh plugin manager
+packages all full zoxide brew-formula zoxide
+packages linux full zsh brew-formula zsh
+packages linux full zsh apt zsh
+
+packages macos full betterdisplay brew-cask betterdisplay # Display settings
+packages macos full docker brew-cask docker-desktop # Formerly docker
+packages macos full firefox brew-cask firefox
+packages macos full font-meslo-lg-nerd-font brew-cask font-meslo-lg-nerd-font
+packages macos full google-chrome brew-cask google-chrome
+packages macos full keycastr brew-cask keycastr
+packages macos full postman brew-cask postman
+packages macos full scroll-reverser brew-cask scroll-reverser # Scroll directions
+packages macos full tidal brew-cask tidal
+packages macos full wezterm brew-cask wezterm
+packages macos full wireshark brew-cask wireshark-app # Formerly wireshark
+
+packages all full cargo-audit cargo cargo-audit --features=fix
+packages all full cargo-edit cargo cargo-edit
+packages all full cargo-expand cargo cargo-expand
+packages all full cargo-llvm-cov cargo cargo-llvm-cov
+packages all full cargo-nextest cargo cargo-nextest
+packages all full cargo-update cargo cargo-update
+
+toolchain all full rustfmt rustup-component rustfmt
+toolchain all full clippy rustup-component clippy

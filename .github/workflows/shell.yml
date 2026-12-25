@@ -1,19 +1,24 @@
 name: shell
 on:
   workflow_dispatch:
-    
   push:
     paths:
-      - "**/*.sh"
-      - ".github/workflows/shell.yml"
-    branches:
-      - "main"
+      - '**/*.sh'
+      - 'dotfiles'
+      - 'packages.list'
+      - '.github/workflows/shell.yml'
+  pull_request:
+    paths:
+      - '**/*.sh'
+      - 'dotfiles'
+      - 'packages.list'
+      - '.github/workflows/shell.yml'
 jobs:
-  lint:
-    name: lint
+  test:
     runs-on: ubuntu-latest
-    container: koalaman/shellcheck-alpine:v0.8.0
     steps:
-      - uses: actions/checkout@v3
-      - name: Check shell scripts
-        run: shellcheck -S warning -a -x install.sh
+      - uses: actions/checkout@v4
+      - name: Syntax and ShellCheck
+        run: bash tests/check_shell.sh
+      - name: Manifest fixtures
+        run: bash tests/test_manifest.sh
