@@ -72,7 +72,8 @@ priorities without running package managers or installing anything.
   convenient; the script does not reboot.
 - **Remote:** apt-based Linux only. Installs Git, GNU Stow, tmux, and the distro
   Neovim package with required dependencies, using only configured apt sources.
-  It checks candidates for all missing packages before installing any. Only
+  Package installation needs network access and root or sudo. It checks
+  candidates for all missing packages before installing any. Only
   tmux and Neovim configs are linked. It does not use Brew, language providers,
   or macOS settings. Distro Neovim can be older than the config or plugins expect.
 
@@ -87,8 +88,13 @@ rolled back; the same profile can be retried after fixing the error.
 bash tests/check_shell.sh    # Bash syntax and ShellCheck
 bash tests/test_manifest.sh
 bash tests/test_install.sh   # mocked managers and a real GNU Stow conflict
-./tests/smoke_linux.sh ubuntu-full  # opt-in: real install in disposable Docker
+./tests/smoke_linux.sh ubuntu-full     # opt-in: real installs in disposable Docker
+./tests/smoke_linux.sh ubuntu-remote
+./tests/smoke_linux.sh debian-remote
 ```
+
+See [installer maintenance and smoke tests](./docs/installation.md) for manifest
+changes, missing apt packages, and the macOS smoke checklist.
 
 ## License / Credits
 

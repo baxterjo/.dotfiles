@@ -15,14 +15,21 @@ on:
       - '.github/workflows/shell.yml'
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install test dependencies
+      - name: Install Linux test dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y shellcheck stow
+      - name: Install macOS test dependencies
+        if: runner.os == 'macOS'
+        run: brew install shellcheck stow
       - name: Syntax and ShellCheck
-        run: bash tests/check_shell.sh
+        run: /bin/bash tests/check_shell.sh
       - name: Manifest fixtures
-        run: bash tests/test_manifest.sh
+        run: /bin/bash tests/test_manifest.sh
       - name: Installer fixtures
-        run: bash tests/test_install.sh
+        run: /bin/bash tests/test_install.sh

@@ -22,7 +22,7 @@ mkdir -p "$fixture/stow"/{tmux,nvim,pi}
 
 # Intentionally put no host managers in PATH (even on Brew-equipped CI).
 for tool in dirname mktemp rmdir mkdir ln; do ln -s "$(command -v "$tool")" "$tmp/bin/$tool"; done
-ln -s /bin/bash "$tmp/bin/bash"
+ln -s "$BASH" "$tmp/bin/bash"
 cp tests/mock_provider.sh "$tmp/driver"
 chmod +x "$tmp/driver"
 for tool in uname apt-cache dpkg-query apt-get sudo curl brew rustup npm stow xcode-select defaults nvram ssh-keygen ssh-add; do
@@ -107,6 +107,13 @@ MOCK_FORMULA_MISS=editor-brew MOCK_APT_MISS=editor-apt MOCK_STABLE_MISSING=1 ok 
 called 'rustup|run|stable|cargo|install|editor-cargo|--features=fix'
 called 'rustup|toolchain|install|stable|--profile|minimal|--no-self-update'
 before '|native-brew' '|toolchain|install|'
+rm "$tmp/bin/rustup"
+ln -s "$tmp/driver" "$tmp/bin/rustup-init"
+ok install.sh
+called 'rustup-init|-y|--no-modify-path|--default-toolchain|none'
+called 'home/.cargo/bin/rustup|run|stable|cargo|install|cargo-audit|--features=fix'
+rm "$tmp/bin/rustup-init" "$tmp/home/.cargo/bin/rustup"
+ln -s "$tmp/driver" "$tmp/bin/rustup"
 MOCK_BREW_INSTALLED=editor-brew ok install.sh
 not_called '|install|--formula|editor-brew'
 not_called '|editor-apt'
@@ -228,6 +235,7 @@ printf 'keep\n' >"$real_home/.config/nvim/init.lua"
 printf '%s\n' '--adopt' >"$real_home/.stowrc"
 if HOME="$real_home" "$root/stow.sh" >"$tmp/output" 2>&1; then fail 'Stow missed a real conflict'; fi
 output 'Move or back up'
+output '.config/nvim/init.lua'
 [[ ! -e $real_home/.tmux.conf && $(<"$real_home/.config/nvim/init.lua") == keep ]] || fail 'Stow conflict modified files'
 mv "$real_home/.config/nvim/init.lua" "$real_home/init.lua.backup"
 for attempt in 1 2; do
@@ -236,4 +244,13 @@ for attempt in 1 2; do
   [[ ! -L $real_home/.pi && ! -L $real_home/.pi/agent && $(<"$real_home/.pi/agent/auth.json") == private &&
      $(<"$real_home/.pi/agent/sessions/test") == session && $(<"$real_home/init.lua.backup") == keep ]] || fail 'local state changed'
 done
+
+. scripts/stow.sh
+mkdir -p "$fixture/stow/pi/.pi/agent/sessions" "$tmp/pi-home"
+printf 'dummy\n' >"$fixture/stow/pi/.pi/agent/auth.json"
+printf 'dummy\n' >"$fixture/stow/pi/.pi/agent/sessions/test"
+printf '{}\n' >"$fixture/stow/pi/.pi/agent/settings.json"
+HOME="$tmp/pi-home" stow_configs "$fixture/stow" pi >"$tmp/output" 2>&1 || fail 'Pi-only fixture failed'
+[[ -L $tmp/pi-home/.pi/agent/settings.json && ! -e $tmp/pi-home/.pi/agent/auth.json &&
+   ! -e $tmp/pi-home/.pi/agent/sessions ]] || fail 'Stow linked Pi local state'
 printf 'Mock installers and real Stow fixtures passed\n'

@@ -39,6 +39,7 @@ packages all full pi-coding-agent brew-formula pi-coding-agent
 packages macos full pinentry brew-formula pinentry-mac
 packages linux full pinentry brew-formula pinentry
 packages linux full pinentry apt pinentry-curses
+packages all full pkg-config brew-formula pkgconf # Lets Cargo find Brew's OpenSSL when building cargo-update
 packages all full protobuf brew-formula protobuf
 packages all full python3 brew-formula python@3.15 # Brew's python3 alias
 packages all full ripgrep brew-formula ripgrep
