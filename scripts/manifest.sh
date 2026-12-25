@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Load an inventory as data. Indexed arrays keep this usable with macOS Bash 3.2.
+
+manifest_error() {
+  printf '%s:%s: %s\n' "$1" "$2" "$3" >&2
+  return 1
+}
+
+manifest_load() {
+  local file=$1 line='' number=0 i
+  local phase platform profile key provider package option
+  local LC_ALL=C IFS=$' \t' glob_disabled
+  local token='^[a-zA-Z0-9][a-zA-Z0-9_.+@-]*$'
+  local features='^--features=[a-zA-Z0-9_][a-zA-Z0-9_+-]*(,[a-zA-Z0-9_][a-zA-Z0-9_+-]*)*$'
+  local -a fields
+  manifest_phase=() manifest_platform=() manifest_profile=() manifest_key=()
+  manifest_provider=() manifest_package=() manifest_option=() manifest_line=()
+  if [[ ! -f $file || ! -r $file ]]; then
+    manifest_error "$file" 1 'cannot read manifest'
+    return 1
+  fi
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    number=$((number + 1))
+    line=${line%$'\r'}
+    # Split only on manifest whitespace, with no pathname expansion or temp file.
+    glob_disabled=$-
+    set -f
+    # shellcheck disable=SC2206
+    fields=(${line%%#*})
+    if [[ $glob_disabled != *f* ]]; then set +f; fi
+    # Bash 3.2 with nounset treats empty arrays as unset.
+    [[ -n ${fields[0]:-} ]] || continue
+    if [[ ${#fields[@]} -lt 6 || ${#fields[@]} -gt 7 ]]; then
+      manifest_error "$file" "$number" 'expected six fields and at most one Cargo option'; return 1
+    fi
+    phase=${fields[0]} platform=${fields[1]} profile=${fields[2]} key=${fields[3]}
+    provider=${fields[4]} package=${fields[5]} option=${fields[6]:-}
+    case $platform in macos|linux|all) ;; *) manifest_error "$file" "$number" 'unknown platform'; return 1 ;; esac
+    case $profile in full|remote|both) ;; *) manifest_error "$file" "$number" 'unknown profile'; return 1 ;; esac
+    case $provider in apt|brew-formula|brew-cask|cargo|npm|rustup-component) ;;
+      *) manifest_error "$file" "$number" 'unknown provider'; return 1 ;; esac
+    case $phase in
+      bootstrap)
+        if [[ $platform != linux || $profile != full || $provider != apt ]]; then
+          manifest_error "$file" "$number" 'bootstrap requires linux full apt'; return 1
+        fi ;;
+      packages)
+        if [[ $provider == rustup-component ]]; then
+          manifest_error "$file" "$number" 'Rustup components belong in toolchain'; return 1
+        fi ;;
+      toolchain)
+        if [[ $provider != rustup-component ]]; then
+          manifest_error "$file" "$number" 'toolchain requires rustup-component'; return 1
+        fi ;;
+      *) manifest_error "$file" "$number" 'unknown phase'; return 1 ;;
+    esac
+    if [[ $profile != full && ( $phase != packages || $platform != linux || $provider != apt ) ]]; then
+      manifest_error "$file" "$number" 'remote requires a linux apt packages row'; return 1
+    fi
+    if [[ ( $provider == apt && $platform != linux ) || ( $provider == brew-cask && $platform != macos ) ]]; then
+      manifest_error "$file" "$number" 'provider does not support this platform selector'; return 1
+    fi
+    if [[ ! $key =~ $token || ! $package =~ $token ]]; then
+      manifest_error "$file" "$number" 'unsafe key or package token'; return 1
+    fi
+    if [[ -n $option && ( $provider != cargo || ! $option =~ $features ) ]]; then
+      manifest_error "$file" "$number" 'only Cargo --features=name[,name...] is allowed'; return 1
+    fi
+
+    # Equal platform/profile selectors overlap, as do the wildcard selectors.
+    for i in "${!manifest_line[@]}"; do
+      if [[ $phase == "${manifest_phase[i]}" && $key == "${manifest_key[i]}" &&
+            $provider == "${manifest_provider[i]}" &&
+            ( $platform == "${manifest_platform[i]}" || $platform == all || ${manifest_platform[i]} == all ) &&
+            ( $profile == "${manifest_profile[i]}" || $profile == both || ${manifest_profile[i]} == both ) ]]; then
+        manifest_error "$file" "$number" "duplicate provider for $phase/$key (overlaps line ${manifest_line[i]})"
+        return 1
+      fi
+    done
+    manifest_phase+=("$phase") manifest_platform+=("$platform") manifest_profile+=("$profile")
+    manifest_key+=("$key") manifest_provider+=("$provider") manifest_package+=("$package")
+    manifest_option+=("$option") manifest_line+=("$number")
+  done < "$file"
+}
