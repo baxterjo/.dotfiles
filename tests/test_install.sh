@@ -1,0 +1,239 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+root=$PWD
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+fixture="$tmp/checkout with spaces"
+mkdir -p "$fixture/scripts" "$tmp/elsewhere" "$tmp/bin" "$tmp/home"
+cp install.sh install-remote.sh dotfiles "$fixture/"
+cp scripts/{manifest,stow,osx}.sh "$fixture/scripts/"
+# Replace only absolute host paths in the fixture, so mocks never inspect or
+# write to real Brew prefixes or depend on the CI runner's os-release.
+runner=$(<scripts/install.sh)
+runner=${runner//\/etc\/os-release/\"\$MOCK_ROOT\/os-release\"}
+runner=${runner//\/opt\/homebrew/\"\$MOCK_ROOT\/opt\"}
+runner=${runner//\/usr\/local/\"\$MOCK_ROOT\/local\"}
+runner=${runner//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
+printf '%s\n' "$runner" >"$fixture/scripts/install.sh"
+printf 'ID=ubuntu\nVERSION_ID="24.04"\n' >"$tmp/os-release"
+export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
+mkdir -p "$fixture/stow"/{tmux,nvim,pi}
+
+# Intentionally put no host managers in PATH (even on Brew-equipped CI).
+for tool in dirname mktemp rmdir mkdir ln; do ln -s "$(command -v "$tool")" "$tmp/bin/$tool"; done
+ln -s /bin/bash "$tmp/bin/bash"
+cp tests/mock_provider.sh "$tmp/driver"
+chmod +x "$tmp/driver"
+for tool in uname apt-cache dpkg-query apt-get sudo curl brew rustup npm stow xcode-select defaults nvram ssh-keygen ssh-add; do
+  ln -s "$tmp/driver" "$tmp/bin/$tool"
+done
+
+# Language candidates come first in the file to test explicit priorities;
+# enabled native keys must still run before a deferred language selection.
+printf '%s\n' \
+  'bootstrap linux full curl apt curl' \
+  'packages all full editor cargo editor-cargo --features=fix' \
+  'packages linux full editor apt editor-apt' \
+  'packages all full editor brew-formula editor-brew' \
+  'packages linux full fallback apt fallback-apt' \
+  'packages all full fallback brew-formula fallback-brew' \
+  'packages all full audit cargo cargo-audit --features=fix' \
+  'packages all full native brew-formula native-brew' \
+  'packages all full js npm dotfiles-npm' \
+  'packages macos full window brew-cask window-app' \
+  'toolchain all full clippy rustup-component clippy' \
+  'packages linux both tmux apt tmux' \
+  'packages linux remote neovim apt neovim' >"$fixture/packages.list"
+cp "$fixture/packages.list" "$tmp/full.list"
+cp packages.list "$tmp/remote.list"
+
+fail() { printf '%s\n' "$*" >&2; printf '%s\n' '--- calls ---' >&2; tail -n 50 "$MOCK_LOG" >&2; tail -n 30 "$tmp/output" >&2; exit 1; }
+called() { grep -Fq -- "$1" "$MOCK_LOG" || fail "missing call: $1"; }
+not_called() { if grep -Fq -- "$1" "$MOCK_LOG"; then fail "unexpected call: $1"; fi; }
+count() { local n; n=$(grep -Fc -- "$1" "$MOCK_LOG" || true); [[ $n == "$2" ]] || fail "expected $2 calls, got $n: $1"; }
+output() { grep -Fq -- "$1" "$tmp/output" || fail "missing output: $1"; }
+before() {
+  local first second
+  first=$(grep -nF -- "$1" "$MOCK_LOG" | head -n 1); second=$(grep -nF -- "$2" "$MOCK_LOG" | head -n 1)
+  [[ ${first%%:*} -lt ${second%%:*} ]] || fail "out of order: $1 before $2"
+}
+invoke() {
+  local entry=$1; shift
+  : >"$MOCK_LOG"
+  (cd "$tmp/elsewhere"; PATH="$tmp/bin" HOME="$tmp/home" "$fixture/$entry" "$@") >"$tmp/output" 2>&1 </dev/null
+}
+ok() { invoke "$@" || fail "failed: $*"; }
+reject() { if invoke "$@"; then fail "unexpected success: $*"; fi; }
+
+export MOCK_OS=Linux
+ok install.sh --list
+output 'if-no-brew'
+output 'editor-brew'
+not_called 'brew|'
+not_called 'apt-'
+not_called 'stow|--'
+reject install.sh --unknown
+[[ ! -s $MOCK_LOG ]] || fail 'invalid arguments ran commands'
+reject dotfiles --list extra
+[[ ! -s $MOCK_LOG ]] || fail 'extra arguments ran commands'
+printf '%s\n' 'packages macos remote sneaky brew-formula sneaky' >>"$fixture/packages.list"
+reject install.sh
+output 'packages.list:14:'
+count '|' 1 # uname only; even the unselected invalid row blocks Brew.
+cp "$tmp/full.list" "$fixture/packages.list"
+
+ok install.sh
+called 'brew|install|--formula|editor-brew'
+not_called '|editor-apt'
+not_called '|editor-cargo'
+called 'apt-get|install|-y|--no-install-recommends|fallback-apt'
+count '|update' 1
+called 'rustup|run|stable|cargo|install|cargo-audit|--features=fix'
+called 'rustup|component|add|--toolchain|stable|clippy'
+called 'npm|install|--global|dotfiles-npm'
+before '|native-brew' '|cargo|install|'
+before '|cargo|install|' '|component|add|'
+not_called '|cask'
+not_called 'xcode-select|'
+not_called 'defaults|'
+not_called 'nvram|'
+count 'stow|' 2
+
+MOCK_FORMULA_MISS=editor-brew ok dotfiles
+called '|editor-apt'
+not_called '|editor-cargo'
+MOCK_FORMULA_MISS=editor-brew MOCK_APT_MISS=editor-apt MOCK_STABLE_MISSING=1 ok install.sh
+called 'rustup|run|stable|cargo|install|editor-cargo|--features=fix'
+called 'rustup|toolchain|install|stable|--profile|minimal|--no-self-update'
+before '|native-brew' '|toolchain|install|'
+MOCK_BREW_INSTALLED=editor-brew ok install.sh
+not_called '|install|--formula|editor-brew'
+not_called '|editor-apt'
+MOCK_CATALOG_FAIL=1 reject install.sh
+output 'editor [brew-formula/editor-brew]: command failed: brew formulae'
+not_called '|editor-apt'
+MOCK_BREW_FAIL=editor-brew reject install.sh
+output 'command failed: brew install --formula editor-brew'
+not_called '|editor-apt'
+MOCK_APT_POLICY_FAIL=fallback-apt reject install.sh
+output 'command failed: apt-cache policy fallback-apt'
+not_called 'stow|--'
+MOCK_APT_UPDATE_FAIL=1 reject install.sh
+output 'command failed:'
+not_called '|policy|'
+not_called 'stow|--'
+MOCK_STOW_FAIL=1 reject install.sh
+output 'Move or back up'
+count 'stow|' 1
+
+export MOCK_OS=Darwin
+ok dotfiles --list
+output 'window-app'
+count '|' 1
+ok dotfiles
+called 'brew|install|--cask|window-app'
+not_called 'apt-get|'
+not_called '|fallback-apt'
+not_called 'curl|'
+called 'defaults|write'
+before 'stow|' 'defaults|write'
+output 'restart when convenient'
+not_called 'shutdown'
+not_called 'ssh-keygen|'
+MOCK_STOW_FAIL=1 reject dotfiles
+not_called 'defaults|'
+reject install-remote.sh
+output 'use full setup on macOS'
+not_called 'brew|'
+
+rm "$tmp/bin/brew"
+for prefix in opt local; do
+  mkdir -p "$tmp/$prefix/bin"
+  ln -s "$tmp/driver" "$tmp/$prefix/bin/brew"
+  ok install.sh
+  called "$prefix/bin/brew|shellenv|bash"
+  not_called 'curl|'
+  rm "$tmp/$prefix/bin/brew"
+done
+MOCK_XCODE_FAIL=1 reject install.sh
+output 'xcode-select --install'
+not_called 'curl|'
+if (( EUID != 0 )); then
+  MOCK_BOOTSTRAP_PREFIX=opt ok install.sh
+  before 'xcode-select|-p' 'curl|'
+  called 'opt/bin/brew|shellenv|bash'
+  rm "$tmp/opt/bin/brew"
+  export MOCK_OS=Linux
+  MOCK_BOOTSTRAP_PREFIX=linuxbrew ok install.sh
+  before 'sudo|-v' 'apt-get|'
+  before 'apt-get|install|-y|--no-install-recommends|curl' 'curl|'
+  called 'linuxbrew/bin/brew|shellenv|bash'
+  count '|update' 1
+  rm "$tmp/linuxbrew/bin/brew"
+fi
+
+export MOCK_OS=Linux
+ln -s "$tmp/driver" "$tmp/bin/brew"
+cp "$tmp/remote.list" "$fixture/packages.list"
+ok install-remote.sh --list
+output 'git apt git'
+output 'neovim apt neovim'
+output 'tmux apt tmux'
+output 'stow apt stow'
+count '|' 1
+ok install-remote.sh
+count '|update' 1
+count 'apt-get|install|' 1
+before 'apt-cache|policy|tmux' 'apt-get|install|'
+called 'apt-get|install|-y|--no-install-recommends|git|neovim|stow|tmux'
+called '|--stow|tmux|nvim'
+not_called 'brew|'
+not_called 'rustup|'
+not_called 'npm|'
+not_called 'curl|'
+not_called 'defaults|'
+not_called '|pi'
+MOCK_APT_INSTALLED=all ok install-remote.sh
+not_called 'apt-get|'
+not_called 'apt-cache|'
+count 'stow|' 2
+MOCK_APT_INSTALLED=git ok install-remote.sh
+called 'apt-get|install|-y|--no-install-recommends|neovim|stow|tmux'
+not_called 'apt-cache|policy|git'
+MOCK_APT_MISS=tmux reject install-remote.sh
+output 'tmux [apt/tmux]: no apt candidate'
+not_called 'apt-get|install|'
+not_called 'stow|--'
+MOCK_DPKG_FAIL=1 reject install-remote.sh
+output 'command failed: dpkg-query'
+not_called 'apt-get|'
+MOCK_APT_INSTALL_FAIL=1 reject install-remote.sh
+output 'apt-get install -y --no-install-recommends git neovim stow tmux'
+not_called 'stow|--'
+rm "$tmp/bin/apt-get"
+reject install-remote.sh
+output 'Linux setup requires apt'
+reject install.sh
+output 'Linux setup requires apt'
+
+# Use real Stow to verify a conflict blocks the entire group set. Also prove
+# user .stowrc and Pi local state don't get adopted or folded into the checkout.
+command -v stow >/dev/null || fail 'real GNU Stow is required for the conflict fixture'
+real_home="$tmp/real home"
+mkdir -p "$real_home/.pi/agent/sessions" "$real_home/.config/nvim"
+printf 'private\n' >"$real_home/.pi/agent/auth.json"
+printf 'session\n' >"$real_home/.pi/agent/sessions/test"
+printf 'keep\n' >"$real_home/.config/nvim/init.lua"
+printf '%s\n' '--adopt' >"$real_home/.stowrc"
+if HOME="$real_home" "$root/stow.sh" >"$tmp/output" 2>&1; then fail 'Stow missed a real conflict'; fi
+output 'Move or back up'
+[[ ! -e $real_home/.tmux.conf && $(<"$real_home/.config/nvim/init.lua") == keep ]] || fail 'Stow conflict modified files'
+mv "$real_home/.config/nvim/init.lua" "$real_home/init.lua.backup"
+for attempt in 1 2; do
+  HOME="$real_home" "$root/stow.sh" >"$tmp/output" 2>&1 || fail "real Stow attempt $attempt"
+  [[ -L $real_home/.tmux.conf && -L $real_home/.config/nvim/init.lua && -L $real_home/.pi/agent/settings.json ]] || fail 'missing links'
+  [[ ! -L $real_home/.pi && ! -L $real_home/.pi/agent && $(<"$real_home/.pi/agent/auth.json") == private &&
+     $(<"$real_home/.pi/agent/sessions/test") == session && $(<"$real_home/init.lua.backup") == keep ]] || fail 'local state changed'
+done
+printf 'Mock installers and real Stow fixtures passed\n'

@@ -25,7 +25,7 @@ Main apps:
 - Text Editor: [neovim](https://neovim.io/)
 - Browser: [Firefox](https://www.firefox.com/en-US/)
 
-For more details check the [apps](./scripts/apps.sh) script.
+See [packages.list](./packages.list) for the complete package inventory.
 
 ## Neovim Plugins
 
@@ -41,67 +41,53 @@ Main plugins:
 Plugins are managed with [lazy.nvim](https://github.com/folke/lazy.nvim).
 Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 
-## Package Manager
-
-This repo uses [homebrew](https://brew.sh/) and [linuxbrew](https://docs.brew.sh/Homebrew-on-Linux) wherever possible to reduce redundancy in the installation scripts.
-If hombrew is determined not to be a viable option for installation of an app or CLI, the operating system's default package manager is used.
-
-## CLI
-
-All CLI apps are listed in the [packages](./scripts/packages.sh) script.
-CLIs from other sources like `cargo` are listed in [cli](./scripts/cli.sh) script.
-
 ## Installing
 
-> [!WARNING]
-> Please review the scripts and packages that are installed and settings before running the install script
-
-For a full installation, run the `dotfiles` script:
+Review [packages.list](./packages.list), the [Stow configs](./stow), and (for
+macOS) [the defaults script](./scripts/osx.sh) before installing. Start from a
+local checkout or an extracted archive in a permanent location: Stow links
+point back into it. The scripts do not clone, pull, or change branches.
 
 ```sh
-# Linux
-curl \
-    --proto '=https' \
-    --tlsv1.2 \
-    -fsSL \
-    https://raw.githubusercontent.com/baxterjo/.dotfiles/main/dotfiles \
-    | bash
+./install.sh --list          # inspect the full profile for this OS
+./install.sh                 # full setup (./dotfiles is an alias)
+./install-remote.sh --list   # inspect the remote profile on apt Linux
+./install-remote.sh          # minimal remote setup
+./stow.sh                    # all configs only, with existing GNU Stow
 ```
 
-To install only config:
+The scripts can also be invoked by path from another directory. `--list` reads
+and validates the entire manifest, then prints the selected candidates and
+priorities without running package managers or installing anything.
 
-1. Clone this repository
-1. CD into the repository
-1. Run
+- **Full:** macOS and Ubuntu 24.04 LTS. Run as your normal user; Bash, network
+  access, and privileges for system dependencies are required. Full prefers
+  Homebrew, then an explicitly declared apt fallback, then Cargo/npm. A failed
+  command is not a catalog miss and stops the run. On Ubuntu, apt prerequisites
+  are installed *before* Linuxbrew if it is missing; this is the one exception
+  to provider order and requires a non-root user with sudo. On macOS, run
+  `xcode-select --install` and retry if prompted, and expect casks and system
+  defaults. Optional interactive SSH setup is gated by `SSH_PASSPHRASE` being
+  set; its value is not used as a passphrase or key comment. Restart macOS when
+  convenient; the script does not reboot.
+- **Remote:** apt-based Linux only. Installs Git, GNU Stow, tmux, and the distro
+  Neovim package with required dependencies, using only configured apt sources.
+  It checks candidates for all missing packages before installing any. Only
+  tmux and Neovim configs are linked. It does not use Brew, language providers,
+  or macOS settings. Distro Neovim can be older than the config or plugins expect.
 
-```sh
-stow -d stow --verbose 1 --target "${HOME}" "to_stow"
-```
+Stow simulates the complete selected group set before linking any configs and
+never adopts or deletes files to resolve conflicts. Move or back up the paths
+it reports, then rerun. Package installs completed before a failure are not
+rolled back; the same profile can be retried after fixing the error.
 
-## Installing on Remote Machines
-
-To install just tmux, neovim, and their configs on a remote macOS or Debian machine:
-
-```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install-remote.sh)"
-```
-
-## Reusing
-
-In order to reuse these scripts, here a summary of files you can change/adapt to your needs:
-
-- `scripts/packages.sh`: all the `homebrew` taps and packages to install
-- `scripts/apps.sh`: `homebrew` casks to install
-- `scripts/cli.sh`: CLI apps from different sources
-- `scripts/osx.sh`: **MacOS** settings
-- `scripts/config.sh`: general settings and dotfiles
-
-## Testing Stow
-
-Simulate `stow` links
+## Testing
 
 ```sh
-stow -nSv nvim
+bash tests/check_shell.sh    # Bash syntax and ShellCheck
+bash tests/test_manifest.sh
+bash tests/test_install.sh   # mocked managers and a real GNU Stow conflict
+./tests/smoke_linux.sh ubuntu-full  # opt-in: real install in disposable Docker
 ```
 
 ## License / Credits
