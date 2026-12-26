@@ -25,7 +25,7 @@ Main apps:
 - Text Editor: [neovim](https://neovim.io/)
 - Browser: [Firefox](https://www.firefox.com/en-US/)
 
-See [packages.list](./packages.list) for the complete package inventory.
+See [packages.list](./packages.list) for the complete app and CLI inventory.
 
 ## Neovim Plugins
 
@@ -41,92 +41,48 @@ Main plugins:
 Plugins are managed with [lazy.nvim](https://github.com/folke/lazy.nvim).
 Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 
+## Package Manager
+
+Full prefers [Homebrew](https://brew.sh/) on macOS and [Linux](https://docs.brew.sh/Homebrew-on-Linux),
+then declared apt, Cargo, or npm alternatives. Remote uses apt only.
+
 ## Installing
 
-Review [packages.list](./packages.list), the [Stow configs](./stow),
-and (for macOS) [the defaults script](./scripts/osx.sh) before installing.
+Review the installer, [packages](./packages.list), [configs](./stow),
+and [macOS defaults](./scripts/osx.sh) before running it.
 
-On a new machine, download and review the launcher,
-then run it from a terminal outside any existing checkout.
-Stock macOS already has Bash and curl; you don't need to install Git or Homebrew first.
-On Linux, have Bash, curl, and Git available before running the launcher.
+- **Full:** macOS or Ubuntu 24.04 LTS. Run as a regular user with sudo access.
+- **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, and
+  distro Neovim; links only tmux and Neovim configs. Some plugins may require newer Neovim.
+
+### New machine
+
+Run from a terminal outside any checkout. Linux needs Bash, curl, and Git.
+Review the downloaded launcher before running it:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh -o install.sh
-bash install.sh               # full setup
-# bash install.sh --remote    # minimal remote setup instead
+bash install.sh               # full
+# bash install.sh --remote    # remote instead
 ```
 
-If you've already reviewed the launcher, you can pipe it to Bash instead.
-Run one of these commands (`--remote` selects the minimal apt Linux setup):
+On a fresh Mac, finish the Command Line Tools dialog, then press Enter.
+The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
+
+### Existing checkout or archive
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash
-curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash -s -- --remote
+./install.sh --list          # preview full package candidates without installing
+./install.sh                 # full
+./install.sh --remote --list # preview remote candidates
+./install.sh --remote        # remote
+./stow.sh                    # configs only (requires GNU Stow)
 ```
 
-On a fresh Mac, the launcher opens Apple's Command Line Tools installer, which provides Git.
-Finish the installation in the macOS dialog, then press Enter to continue.
-The launcher clones into `~/.dotfiles` over SSH first.
-If SSH fails, you can set up GitHub SSH and retry, explicitly choose HTTPS, or quit.
-It won't overwrite an existing destination.
+Keep the checkout or archive in place: Stow links point into it.
+If Stow reports conflicts, back up the reported paths and rerun.
 
-If you already have a checkout or extracted archive, run the installer there.
-It uses those files as-is without cloning, pulling, or changing branches.
-Keep the checkout or archive in place: Stow links point back into it.
-
-```sh
-./install.sh --list          # inspect the full profile for this OS
-./install.sh                 # full setup (./dotfiles is an alias)
-./install.sh --remote --list  # inspect the remote profile on apt Linux
-./install.sh --remote        # minimal remote setup
-./stow.sh                    # all configs only, with existing GNU Stow
-```
-
-The installer can also be invoked by path from another directory.
-`--list` requires a checkout or extracted archive;
-it reads and validates the entire manifest,
-then prints candidates and priorities without cloning, running package managers, or installing anything.
-
-- **Full:** macOS and Ubuntu 24.04 LTS.
-  Run as your normal user; Bash, network access, and privileges for system dependencies are required.
-  Full prefers Homebrew, then an explicitly declared apt fallback, then Cargo/npm.
-  A failed command is not a catalog miss and stops the run.
-  On Ubuntu, apt prerequisites are installed *before* Linuxbrew if it is missing;
-  this is the one exception to provider order and requires a non-root user with sudo.
-  On macOS, the installer sets up Homebrew if it is missing, then installs casks and applies system defaults.
-  Optional interactive SSH setup is gated by `SSH_PASSPHRASE` being set;
-  its value is not used as a passphrase or key comment.
-  Restart macOS when convenient; the script does not reboot.
-- **Remote:** apt-based Linux only.
-  Installs Git, GNU Stow, tmux, and the distro Neovim package with required dependencies,
-  using only configured apt sources.
-  Package installation needs network access and root or sudo.
-  It checks candidates for all missing packages before installing any.
-  Only tmux and Neovim configs are linked.
-  It does not use Brew, language providers, or macOS settings.
-  Distro Neovim can be older than the config or plugins expect.
-
-Stow simulates the complete selected group set before linking any configs
-and never adopts or deletes files to resolve conflicts.
-Move or back up the paths it reports, then rerun.
-Package installs completed before a failure are not rolled back;
-the same profile can be retried after fixing the error.
-
-## Testing
-
-```sh
-bash tests/check_shell.sh    # Bash syntax and ShellCheck
-bash tests/test_manifest.sh
-bash tests/test_bootstrap.sh # mocked macOS prerequisites and SSH/HTTPS clones
-bash tests/test_install.sh   # mocked managers and a real GNU Stow conflict
-./tests/smoke_linux.sh ubuntu-full     # opt-in: real installs in disposable Docker
-./tests/smoke_linux.sh ubuntu-remote
-./tests/smoke_linux.sh debian-remote
-```
-
-See [installer maintenance and smoke tests](./docs/installation.md)
-for manifest changes, missing apt packages, and the macOS smoke checklist.
+See [installer tests](./tests/README.md) for automated checks and smoke tests.
 
 ## License / Credits
 
