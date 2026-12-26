@@ -106,6 +106,17 @@ verify_full() (
   check_link ssh .ssh/config
   check_link zsh .zshrc
   test ! -L "$HOME/.pi/agent"
+  test ! -L "$HOME/.ssh"
+  # Let managed Zsh startup discover Rust without installer PATH.
+  env -i HOME="$HOME" USER="$USER" TERM=xterm PATH=/usr/bin:/bin \
+    "$(command -v zsh)" -ic '
+      for tool in rustup cargo rustc rustfmt; do
+        if ! command -v "$tool" || ! "$tool" --version; then
+          print -u2 "Fresh Zsh cannot run $tool"
+          exit 1
+        fi
+      done
+    '
 )
 
 # Keep installer profile arguments identical across both attempts.
