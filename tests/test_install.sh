@@ -179,6 +179,36 @@ reject install.sh --remote
 output 'use full setup on macOS'
 not_called 'brew|'
 
+# Exercise opted-in SSH setup under a disposable terminal.
+ssh_home="$tmp/ssh-home"
+folded_ssh="$fixture/stow/ssh/.ssh"
+mkdir -p "$ssh_home" "$folded_ssh"
+ln -s "$folded_ssh" "$ssh_home/.ssh"
+
+# Run only the optional SSH setup with mocks and terminal stdin.
+run_ssh_fixture() (
+  : >"$MOCK_LOG"
+  export HOME="$ssh_home" SSH_PASSPHRASE='' SSH_FIXTURE="$fixture/scripts/osx.sh"
+  local script_path command='. "$SSH_FIXTURE"; setup_github_ssh'
+  script_path=$(command -v script)
+  case $(uname -s) in
+    Darwin) set -- -q /dev/null bash -c "$command" ;;
+    *) set -- -q -e -c "$command" /dev/null ;;
+  esac
+  PATH="$tmp/bin" SHELL="$BASH" "$script_path" "$@" >"$tmp/output" 2>&1 </dev/null
+)
+
+if run_ssh_fixture; then fail 'SSH setup accepted a folded Stow link'; fi
+output 'requires ~/.ssh to be a real directory'
+[[ -L $ssh_home/.ssh ]] || fail 'SSH setup modified the folded link'
+not_called 'ssh-keygen|'
+not_called 'ssh-add|'
+rm "$ssh_home/.ssh"
+mkdir -m 700 "$ssh_home/.ssh"
+run_ssh_fixture || fail 'SSH setup refused a real directory'
+called "ssh-keygen|-t|ed25519|-f|$ssh_home/.ssh/id_ed25519"
+called "ssh-add|--apple-use-keychain|$ssh_home/.ssh/id_ed25519"
+
 # Discover preinstalled Brew at both standard macOS prefixes.
 rm "$tmp/bin/brew"
 for prefix in opt local; do

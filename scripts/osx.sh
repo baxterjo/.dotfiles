@@ -52,6 +52,14 @@ setup_osx() {
 setup_github_ssh() {
   # Skip SSH setup without opt-in or terminal input.
   if [[ -z ${SSH_PASSPHRASE+x} || ! -t 0 ]]; then return; fi
+  # Refuse paths that could send keys into the checkout.
+  if [[ -L $HOME/.ssh || ! -d $HOME/.ssh ]]; then
+    printf '%s\n' \
+      'SSH setup requires ~/.ssh to be a real directory, not a symlink.' \
+      'Move any existing ~/.ssh symlink or non-directory aside without deleting its target.' \
+      'Create ~/.ssh with mkdir -m 700 "$HOME/.ssh", restore any existing keys outside the checkout, then rerun the installer.' >&2
+    return 1
+  fi
   # Preserve existing key files and let ssh-keygen prompt.
   local key=$HOME/.ssh/id_ed25519
   if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
