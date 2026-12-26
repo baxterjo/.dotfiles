@@ -3,7 +3,9 @@
 ## Changing the inventory
 
 Edit [`packages.list`](../packages.list), not the runner. Each row is
-`phase platform profile key provider package [args...]`. Blank lines and `#`
+`phase platform profile key provider [package] [--features=...]`. The package
+name defaults to the key; specify it when the provider uses a different name
+(e.g. `packages linux full pinentry apt pinentry-curses`). Blank lines and `#`
 comments are allowed. Select `macos`, `linux`, or `all` and `full`, `remote`, or
 `both`. Use a common key only for candidates that satisfy the same requirement.
 Do not declare the same provider twice for a key and phase if their selectors
@@ -29,10 +31,10 @@ The only option is a single Cargo token, e.g. `--features=fix,serde`.
   <package>` after refreshing the target distro's configured catalog. Document
   mappings or platform exceptions next to the row; don't special-case names
   in the runner. Catalog presence is not an installability guarantee.
-- Inspect with `./install.sh --list` or `./install-remote.sh --list`. The output
-  shows candidates, not resolved choices: a lower priority number comes first,
-  and `if-no-brew` denotes bootstrap. Run the syntax, manifest and installer
-  fixtures in the README before requesting a smoke run.
+- Inspect with `./install.sh --list` or `./install.sh --remote --list`. The
+  output shows candidates, not resolved choices: a lower priority number comes
+  first, and `if-no-brew` denotes bootstrap. Run the syntax, manifest and
+  installer fixtures in the README before requesting a smoke run.
 
 If remote reports no apt candidate, ask the host administrator about its
 configured repositories or use a supported host. The installer won't add apt
@@ -74,12 +76,16 @@ network access, and administrator privileges. Capture the macOS version and
 architecture with `sw_vers` and `uname -m`. Record any cask prompts, permissions,
 failures or checks not run. Remote macOS is deliberately unsupported.
 
-1. Start with no Homebrew. From a checkout/archive at a permanent path, run
-   `./install.sh --list`. Check macOS formulae/casks are listed, Linux apt rows
-   are absent, and there are no changes. If Command Line Tools are absent,
-   verify full setup stops with `xcode-select --install` and retry instructions.
-   Install them, then run `./install.sh` as the disposable user. For unattended
-   runs, provision sudo access first; no SSH or reboot prompt should appear.
+1. Start with no Homebrew or Command Line Tools. Run the standalone launcher
+   from the README in Terminal before cloning. Verify it opens Apple's Command
+   Line Tools dialog, waits for confirmation, and uses the installed Git to
+   clone. If SSH isn't configured, choose HTTPS when prompted. Verify Homebrew
+   installs after cloning. From the resulting checkout, run `./install.sh
+   --list` and check that macOS formulae/casks are listed, Linux apt rows are
+   absent, and there are no changes. Also test an extracted archive on a fresh
+   Mac: the upstream Homebrew installer handles Command Line Tools in that path.
+   For unattended runs after installing prerequisites, provision sudo access
+   first; no SSH setup or reboot prompt should appear.
 2. Load Brew's shell environment. Check the native prefix (`/opt/homebrew` on
    Apple Silicon, `/usr/local` on Intel), exact manifest formulae and casks,
    Cargo tools under `stable`, and the `rustfmt` and `clippy` components. Check
