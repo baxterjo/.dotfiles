@@ -6,19 +6,31 @@ umask 077
 # Args: $* — diagnostic message.
 fail() { printf 'macOS smoke: %s\n' "$*" >&2; exit 1; }
 
-# Check host requirements and resolve the requested restore image.
-# Args: $@ — optional --ipsw followed by a local file.
+# Check host requirements and select the VM source.
+# Args: $@ — optional --image <OCI image> or --ipsw <local restore image>.
 preflight() {
-  if [[ $# == 1 && $1 == --help ]]; then
-    printf 'Usage: %s [--ipsw /path/to/restore.ipsw]\n' "$0"
-    exit 0
-  fi
-  ipsw=latest
-  if (( $# )); then
-    [[ $# == 2 && $1 == --ipsw && -f $2 && -r $2 ]] ||
-      fail 'Usage: tests/smoke_macos.sh [--ipsw /path/to/restore.ipsw]'
-    ipsw=$(CDPATH='' cd -- "$(dirname -- "$2")" && printf '%s/%s\n' "$PWD" "${2##*/}")
-  fi
+  local usage="Usage: $0 [--image OCI-IMAGE | --ipsw /path/to/restore.ipsw]"
+  image=ghcr.io/cirruslabs/macos-tahoe-vanilla:latest
+  ipsw=''
+  case ${1-} in
+    '') (( $# == 0 )) || fail "$usage" ;;
+    --help)
+      [[ $# == 1 ]] || fail "$usage"
+      printf '%s\nDefault: %s (auto-login)\n' "$usage" "$image"
+      exit 0
+      ;;
+    --image)
+      [[ $# == 2 ]] || fail "$usage"
+      [[ $2 == [[:alnum:]]*/* && $2 != *[[:space:]]* ]] || fail 'expected a remote Tart OCI image'
+      image=$2
+      ;;
+    --ipsw)
+      [[ $# == 2 && -f $2 && -r $2 ]] || fail "$usage"
+      ipsw=$(CDPATH='' cd -- "$(dirname -- "$2")" && printf '%s/%s\n' "$PWD" "${2##*/}")
+      image=''
+      ;;
+    *) fail "$usage" ;;
+  esac
   [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail 'requires an Apple Silicon Mac'
   (( EUID != 0 )) || fail 'run as your normal macOS user, not root'
   local version major
@@ -38,7 +50,7 @@ reserve_workspace() {
   local free_kib
   free_kib=$(df -kP "$root" | awk 'NR == 2 { print $4 }')
   [[ $free_kib =~ ^[0-9]+$ ]] && (( free_kib >= 100 * 1024 * 1024 )) ||
-    fail 'at least 100 GiB of free disk space is required for the restore image and VM'
+    fail 'at least 100 GiB of free disk space is required for the image and VM'
   lock=$root/active
   mkdir -- "$lock" 2>/dev/null || fail "another run is active or left a lock at $lock"
   trap cleanup EXIT
@@ -47,7 +59,10 @@ reserve_workspace() {
   trap 'exit 143' TERM
   work=$(mktemp -d "$root/run.XXXXXXXX")
   vm=dotfiles-smoke-${work##*.}
-  export TART_HOME=$work/tart
+  # Retain downloaded OCI layers in a dedicated cache.
+  TART_HOME=$work/tart
+  if [[ -n $image ]]; then TART_HOME=$root/image-tart; fi
+  export TART_HOME
   logs=$(mktemp -d "$root/logs.XXXXXXXX")
   host_log=$logs/host.log
   results=$logs/guest
@@ -61,10 +76,15 @@ reserve_workspace() {
 create_vm() {
   local existing
   existing=$(tart list --source local --quiet)
-  [[ -z $existing ]] || fail 'isolated Tart storage is not empty'
+  [[ -z $existing ]] || fail "isolated Tart storage at $TART_HOME still has a VM: $existing"
   owns_storage=yes
-  printf 'Creating %s from %s\n' "$vm" "$ipsw"
-  run_tart create --from-ipsw "$ipsw" --disk-size 100 "$vm"
+  if [[ -n $image ]]; then
+    printf 'Cloning %s from %s\n' "$vm" "$image"
+    run_tart clone "$image" "$vm"
+  else
+    printf 'Creating %s from %s\n' "$vm" "$ipsw"
+    run_tart create --from-ipsw "$ipsw" --disk-size 100 "$vm"
+  fi
   run_tart set --cpu 4 --memory 6144 "$vm"
 }
 
@@ -123,7 +143,11 @@ run_tart() {
 
 # Boot the guest and await its atomic status file.
 boot_vm() {
-  printf '\nCreate a local admin in Setup Assistant (no Apple Account or developer tools).\n'
+  if [[ -n $image ]]; then
+    printf '\nWait for the image to log in to its local admin account.\n'
+  else
+    printf '\nCreate a local admin in Setup Assistant (no Apple Account or developer tools).\n'
+  fi
   printf 'Then open guest Terminal and run:\n  /bin/bash "/Volumes/My Shared Files/payload/smoke_macos_guest.sh"\n\n'
   booting=yes
   tart run --dir="payload:$payload:ro" --dir="results:$results" "$vm" >>"$host_log" 2>&1 &
@@ -163,7 +187,7 @@ stop_child() {
   wait "$tart_pid" 2>/dev/null || :
 }
 
-# Delete owned VM storage and retain only diagnostics.
+# Delete the run's VM and retain diagnostics.
 cleanup() {
   local status=$? cleanup_failed=no existing
   trap - EXIT
