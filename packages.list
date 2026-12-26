@@ -1,5 +1,13 @@
-# phase platform profile key provider [package] [--features=...]
-# Package defaults to the key.
+# phase platform profile key provider [package-name] [--features=...]
+# Package-name is optional and defaults to the key.
+#
+# Keep remote minimal. Share a key only for equivalent alternatives.
+# Package priority: Brew, then apt, then Cargo/npm. Row order breaks ties.
+# Use canonical provider names, verify target availability, and explain mappings inline.
+#
+# Validate: bash tests/test_manifest.sh
+# Preview: ./install.sh --list or ./install.sh --remote --list
+
 # Install these Linux prerequisites only when Brew is missing.
 bootstrap linux full build-essential apt
 bootstrap linux full ca-certificates apt
