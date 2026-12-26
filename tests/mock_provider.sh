@@ -1,14 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 
+# Identify which tool invoked the shared mock driver.
 name=${0##*/}
 if [[ $name == sudo && $1 != -v ]]; then exec "$@"; fi
+# Log calls while preserving fixture-specific executable path prefixes.
 path=${0#"$MOCK_ROOT"/}
 if [[ $path == bin/* ]]; then path=$name; fi
 { printf '%s' "$path"; printf '|%s' "$@"; printf '\n'; } >> "$MOCK_LOG"
+# Dispatch canned responses and simulate requested command failures.
 case $name in
   uname) printf '%s\n' "$MOCK_OS" ;;
-  sudo) ;;
+  sudo) [[ ${MOCK_SUDO_FAIL:-} != 1 ]] || exit 2 ;;
   apt-get)
     if [[ ${*: -1} == update && ${MOCK_APT_UPDATE_FAIL:-} == 1 ]]; then exit 2; fi
     if [[ $1 == install && ${MOCK_APT_INSTALL_FAIL:-} == 1 ]]; then exit 2; fi ;;
@@ -41,8 +44,7 @@ case $name in
       *) exit 3 ;;
     esac ;;
   curl)
-    # The real runner executes the fetched script in a child Bash. The only
-    # effect of this fake download is exposing Brew at the requested prefix.
+    # Return an installer that creates only a Brew shim.
     printf 'mkdir -p %q; ln -s %q %q\n' "$MOCK_ROOT/$MOCK_BOOTSTRAP_PREFIX/bin" \
       "$MOCK_ROOT/driver" "$MOCK_ROOT/$MOCK_BOOTSTRAP_PREFIX/bin/brew" ;;
   rustup-init)
@@ -56,7 +58,6 @@ case $name in
         if [[ $3 == cargo && $PATH != "$MOCK_ROOT/stable/bin:"* ]]; then exit 2; fi ;;
     esac ;;
   stow) [[ ${MOCK_STOW_FAIL:-} != 1 ]] || exit 2 ;;
-  xcode-select) [[ ${MOCK_XCODE_FAIL:-} != 1 ]] || exit 2 ;;
   npm|defaults|nvram|ssh-keygen|ssh-add) ;;
   *) exit 3 ;;
 esac

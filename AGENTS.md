@@ -10,7 +10,7 @@ It uses Pi as an LLM harness to decouple from an LLM provider as much as possibl
 The purpose of the `.dotfiles` repository is twofold:
 
 - To make new machine setup quick and painless.
-  I should be able to run `install.sh` on a new workstation or `install-remote.sh` on a new remote machine and have all of my configs ready to go after the script executes.
+  I should be able to run `install.sh` on a new workstation or `install.sh --remote` on a new remote machine and have the selected configs ready to go after the script executes.
 - To sync configuration changes across all machines that have this repository checked out.
   e.g.: When I make a change to my neovim configuration on one machine, I should get it on another after pulling from remote.
 

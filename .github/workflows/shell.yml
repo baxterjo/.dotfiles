@@ -1,4 +1,5 @@
 name: shell
+# Trigger checks for shell and package inventory changes.
 on:
   workflow_dispatch:
   push:
@@ -13,6 +14,7 @@ on:
       - 'dotfiles'
       - 'packages.list'
       - '.github/workflows/shell.yml'
+# Test the installers on both supported operating systems.
 jobs:
   test:
     strategy:
@@ -31,5 +33,7 @@ jobs:
         run: /bin/bash tests/check_shell.sh
       - name: Manifest fixtures
         run: /bin/bash tests/test_manifest.sh
+      - name: Bootstrap fixtures
+        run: /bin/bash tests/test_bootstrap.sh
       - name: Installer fixtures
         run: /bin/bash tests/test_install.sh

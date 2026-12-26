@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 
-# Isolate Stow from .stowrc settings (notably --adopt and --override). Both
-# invocations use the same explicit target and complete set of packages.
+# Simulate and apply Stow links without reading local .stowrc settings.
+# Args: $1 — Stow directory; $2... — groups (defaults to all).
 stow_configs() (
   set -euo pipefail
   local dir=$1 target=$HOME scratch group
   shift
+  # Discover available groups when none were explicitly selected.
   local -a groups=("$@")
   if (( $# == 0 )); then
     for group in "$dir"/*/; do
@@ -19,10 +20,12 @@ stow_configs() (
     if [[ $group == -* ]]; then printf 'Invalid Stow group: %s\n' "$group" >&2; return 1; fi
   done
   command -v stow >/dev/null || { printf 'GNU Stow is required\n' >&2; return 1; }
+  # Isolate Stow's working directory and home from .stowrc.
   scratch=$(mktemp -d)
   trap 'rmdir -- "$scratch"' EXIT
   cd -- "$scratch"
   export HOME=$scratch
+  # Simulate and apply the same set of links.
   local -a args=(--dir "$dir" --target "$target" --no-folding
     --ignore='^\.pi/agent/(auth\.json|sessions)(/.*)?$')
   if ! stow --simulate "${args[@]}" --stow "${groups[@]}"; then

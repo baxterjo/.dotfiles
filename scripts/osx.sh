@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+# Apply the full profile's macOS preferences without restarting.
 setup_osx() {
   printf 'Configuring macOS defaults\n'
 
@@ -46,10 +47,12 @@ setup_osx() {
   sudo nvram SystemAudioVolume=%01
 }
 
+# Set up the GitHub SSH key only when requested interactively.
+# The opt-in variable's value is never used as a passphrase or comment.
 setup_github_ssh() {
-  # Preserve the existing opt-in, but never print its value or use it as a
-  # public key comment. Let ssh-keygen prompt for the actual passphrase.
+  # Skip SSH setup without opt-in or terminal input.
   if [[ -z ${SSH_PASSPHRASE+x} || ! -t 0 ]]; then return; fi
+  # Preserve existing key files and let ssh-keygen prompt.
   local key=$HOME/.ssh/id_ed25519
   if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
     ssh-keygen -t ed25519 -f "$key"

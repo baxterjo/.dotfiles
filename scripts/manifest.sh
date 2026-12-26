@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Load an inventory as data. Indexed arrays keep this usable with macOS Bash 3.2.
 
+# Report a validation error at its source location and return failure.
+# Args: $1 — path; $2 — one-based line number; $3 — message.
 manifest_error() {
   printf '%s:%s: %s\n' "$1" "$2" "$3" >&2
   return 1
 }
 
+# Validate inventory rows and store them in parallel manifest arrays.
+# Args: $1 — path to the package manifest.
 manifest_load() {
   local file=$1 line='' number=0 i
   local phase platform profile key provider package option
@@ -13,6 +17,7 @@ manifest_load() {
   local token='^[a-zA-Z0-9][a-zA-Z0-9_.+@-]*$'
   local features='^--features=[a-zA-Z0-9_][a-zA-Z0-9_+-]*(,[a-zA-Z0-9_][a-zA-Z0-9_+-]*)*$'
   local -a fields
+  # Reset all output arrays before reading the manifest.
   manifest_phase=() manifest_platform=() manifest_profile=() manifest_key=()
   manifest_provider=() manifest_package=() manifest_option=() manifest_line=()
   if [[ ! -f $file || ! -r $file ]]; then
@@ -22,20 +27,26 @@ manifest_load() {
 
   while IFS= read -r line || [[ -n $line ]]; do
     number=$((number + 1))
-    line=${line%$'\r'}
-    # Split only on manifest whitespace, with no pathname expansion or temp file.
-    glob_disabled=$-
+    line=${line%$'\r'} # Accept CRLF input without changing token values.
+    # Split fields on whitespace without expanding any globs.
+    glob_disabled=$- # Remember whether the caller disabled globbing.
     set -f
     # shellcheck disable=SC2206
-    fields=(${line%%#*})
-    if [[ $glob_disabled != *f* ]]; then set +f; fi
+    fields=(${line%%#*}) # Strip the comment before word splitting.
+    if [[ $glob_disabled != *f* ]]; then set +f; fi # Restore the caller's glob setting.
     # Bash 3.2 with nounset treats empty arrays as unset.
     [[ -n ${fields[0]:-} ]] || continue
-    if [[ ${#fields[@]} -lt 6 || ${#fields[@]} -gt 7 ]]; then
-      manifest_error "$file" "$number" 'expected six fields and at most one Cargo option'; return 1
+    if [[ ${#fields[@]} -lt 5 || ${#fields[@]} -gt 7 ]]; then
+      manifest_error "$file" "$number" 'expected five fields, an optional package, and at most one Cargo option'; return 1
     fi
+    # Default omitted package names to the inventory key.
     phase=${fields[0]} platform=${fields[1]} profile=${fields[2]} key=${fields[3]}
-    provider=${fields[4]} package=${fields[5]} option=${fields[6]:-}
+    provider=${fields[4]} package=${fields[5]:-$key} option=${fields[6]:-}
+    # A features token can follow an omitted package name.
+    if [[ ${#fields[@]} -eq 6 && $package == --features=* ]]; then
+      option=$package package=$key
+    fi
+    # Validate selectors before checking permitted combinations and tokens.
     case $platform in macos|linux|all) ;; *) manifest_error "$file" "$number" 'unknown platform'; return 1 ;; esac
     case $profile in full|remote|both) ;; *) manifest_error "$file" "$number" 'unknown profile'; return 1 ;; esac
     case $provider in apt|brew-formula|brew-cask|cargo|npm|rustup-component) ;;
@@ -68,8 +79,9 @@ manifest_load() {
       manifest_error "$file" "$number" 'only Cargo --features=name[,name...] is allowed'; return 1
     fi
 
-    # Equal platform/profile selectors overlap, as do the wildcard selectors.
+    # Reject duplicate providers wherever their selectors can overlap.
     for i in "${!manifest_line[@]}"; do
+      # Compare phase, key, and provider before testing selector intersections.
       if [[ $phase == "${manifest_phase[i]}" && $key == "${manifest_key[i]}" &&
             $provider == "${manifest_provider[i]}" &&
             ( $platform == "${manifest_platform[i]}" || $platform == all || ${manifest_platform[i]} == all ) &&
@@ -78,6 +90,7 @@ manifest_load() {
         return 1
       fi
     done
+    # Store normalized values and their original line number.
     manifest_phase+=("$phase") manifest_platform+=("$platform") manifest_profile+=("$profile")
     manifest_key+=("$key") manifest_provider+=("$provider") manifest_package+=("$package")
     manifest_option+=("$option") manifest_line+=("$number")
