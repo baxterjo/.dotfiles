@@ -2,6 +2,10 @@
 
 ## Text Generation
 
+**Conciseness is key**: One of the most important things in any text generated content is to be concise.
+Overly verbose output **will not be read or used**.
+Generate as much text as needed to accomplish the task or communicate the point **and no more**.
+
 ### Code Generation
 
 When generating a new function a short (1-2 sentence) doc comment should be provided with it do explain what the function does. If the function takes arguments the arguments should be documented in the language's preferred or idiomatic argument documentation style.
