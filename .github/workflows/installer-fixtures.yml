@@ -28,6 +28,24 @@ jobs:
       - name: Installer fixtures
         run: runuser -u fixture -- /bin/bash tests/test_install.sh
 
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:base
+    steps:
+      - name: Install fixture dependencies and create a non-root user
+        run: |
+          pacman -Syu --needed --noconfirm ca-certificates diffutils git stow util-linux
+          useradd --create-home fixture
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Manifest fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_manifest.sh
+      - name: Bootstrap fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_bootstrap.sh
+      - name: Installer fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_install.sh
+
   macos:
     runs-on: macos-15
     steps:
