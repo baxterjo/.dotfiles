@@ -1,5 +1,7 @@
 # Installer tests
 
+This guide explains how to run the installer checks and fixtures locally and in CI, and how to run real-install smoke tests in disposable environments.
+
 ## CI
 
 Bash syntax, ShellCheck, and the Debian and macOS installer fixtures run automatically

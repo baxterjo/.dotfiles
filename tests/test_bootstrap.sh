@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Exercise the standalone and piped bootstrap launcher without contacting GitHub.
+# Mock Git and Apple's Command Line Tools to check clone choices, prompts, and profile forwarding.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 

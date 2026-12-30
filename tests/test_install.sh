@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Test installer profiles, provider fallback, and failure handling with mocked tools.
+# Use real GNU Stow in temporary homes to check conflicts, links, and local-state preservation.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 

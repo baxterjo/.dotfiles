@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Run the full or remote installer twice in a disposable Debian 13 container.
+# Verify packages and config links, and check that reruns preserve unrelated files.
 set -euo pipefail
 
 # Select the installer profile for a disposable Debian container.

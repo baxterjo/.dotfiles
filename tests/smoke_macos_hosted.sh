@@ -1,4 +1,6 @@
 #!/bin/bash
+# Run the full installer twice on a GitHub-hosted macOS runner with a temporary home.
+# Verify installed packages, config links, macOS preferences, and file preservation.
 set -euo pipefail
 
 # Restrict real package and preference changes to disposable runners.

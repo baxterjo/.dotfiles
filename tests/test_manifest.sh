@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Check that the manifest parser accepts valid rows and reports invalid ones with line numbers.
+# Verify the checked-in inventory for bootstrap, remote, and language tools.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 . scripts/manifest.sh
