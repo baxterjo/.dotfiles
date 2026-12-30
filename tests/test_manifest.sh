@@ -43,8 +43,13 @@ for row in \
   'packages linux remote git brew-formula git' \
   'packages all both git apt git' \
   'packages macos remote git apt git' \
-  'bootstrap linux remote git apt git' \
   'bootstrap linux full git brew-formula git' \
+  'bootstrap macos full git apt' \
+  'bootstrap linux remote homebrew custom' \
+  'bootstrap linux full homebrew custom ../homebrew' \
+  'bootstrap linux full homebrew custom --features=foo' \
+  'packages all full homebrew custom' \
+  'toolchain all full homebrew custom' \
   'toolchain all full git cargo git' \
   'packages all full fmt rustup-component rustfmt' \
   'packages all full foo brew-cask foo' \
@@ -64,13 +69,18 @@ for row in \
   reject "$tmp/bad" 2
 done
 
-# Distinguish duplicate providers from rows with disjoint selectors.
+# Reject overlapping rows, even if they name different providers.
 printf '%s\n' 'packages all full same brew-formula' 'packages linux full same brew-formula git' >"$tmp/bad"
 reject "$tmp/bad" 2
 printf '%s\n' 'packages linux both same apt git' 'packages linux remote same apt git' >"$tmp/bad"
 reject "$tmp/bad" 2
-printf '%s\n' 'packages linux full same apt git' 'packages linux remote same apt git' >"$tmp/valid"
+printf '%s\n' 'packages all full same brew-formula' 'packages linux both same apt git' >"$tmp/bad"
+reject "$tmp/bad" 2
+printf '%s\n' 'packages all full same brew-formula' 'packages linux remote same apt git' >"$tmp/valid"
 manifest_load "$tmp/valid"
+printf '%s\n' 'bootstrap linux both git apt' 'bootstrap linux full homebrew custom' 'bootstrap macos full homebrew custom brew-setup' >"$tmp/valid"
+manifest_load "$tmp/valid"
+[[ ${manifest_package[*]} == 'git homebrew brew-setup' ]] || fail 'bad bootstrap script names'
 
 # Check inventory boundaries for bootstrap, remote, and Rust.
 manifest_load packages.list
@@ -81,7 +91,7 @@ for i in "${!manifest_line[@]}"; do
     remote+=("$p")
   fi
   if [[ ${manifest_phase[i]} == bootstrap ]]; then
-    bootstrap+=("$p")
+    bootstrap+=("${manifest_platform[i]}/${manifest_profile[i]}/${manifest_provider[i]}/$p")
   fi
   case ${manifest_provider[i]} in
     cargo|npm) langs+=("$p${manifest_option[i]:+ ${manifest_option[i]}}") ;;
@@ -92,7 +102,12 @@ for i in "${!manifest_line[@]}"; do
 done
 
 # Compare the collected sets with the inventory each profile promises.
-[[ ${remote[*]} == 'ca-certificates git neovim stow tmux' ]] || fail 'changed remote inventory'
-[[ ${bootstrap[*]} == 'build-essential ca-certificates curl file git procps' ]] || fail 'changed bootstrap inventory'
+[[ ${remote[*]} == 'git ca-certificates neovim stow tmux' ]] || fail 'changed remote inventory'
+expected_bootstrap=(
+  linux/full/apt/build-essential linux/full/apt/ca-certificates linux/full/apt/curl
+  linux/full/apt/file linux/both/apt/git linux/full/apt/procps
+  linux/full/custom/homebrew macos/full/custom/homebrew
+)
+[[ ${bootstrap[*]} == "${expected_bootstrap[*]}" ]] || fail 'changed bootstrap inventory'
 [[ ${langs[*]} == 'cargo-audit --features=fix cargo-edit cargo-expand cargo-llvm-cov cargo-nextest cargo-update' ]] || fail 'changed language inventory'
 printf 'Manifest fixtures and inventory passed\n'

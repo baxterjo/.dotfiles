@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test installer profiles, provider fallback, and failure handling with mocked tools.
+# Test installer profiles, declared providers, and failure handling with mocked tools.
 # Use real GNU Stow in temporary homes to check conflicts, links, and local-state preservation.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -13,12 +13,13 @@ mkdir -p "$fixture/scripts" "$tmp/elsewhere" "$tmp/bin" "$tmp/home"
 cp install.sh "$fixture/"
 cp scripts/{manifest,stow,osx}.sh "$fixture/scripts/"
 
+cp scripts/install.sh "$fixture/scripts/"
 # Isolate the mocked Brew prefixes from the real host.
-runner=$(<scripts/install.sh)
-runner=${runner//\/opt\/homebrew/\"\$MOCK_ROOT\/opt\"}
-runner=${runner//\/usr\/local/\"\$MOCK_ROOT\/local\"}
-runner=${runner//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
-printf '%s\n' "$runner" >"$fixture/scripts/install.sh"
+homebrew=$(<scripts/homebrew.sh)
+homebrew=${homebrew//\/opt\/homebrew/\"\$MOCK_ROOT\/opt\"}
+homebrew=${homebrew//\/usr\/local/\"\$MOCK_ROOT\/local\"}
+homebrew=${homebrew//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
+printf '%s\n' "$homebrew" >"$fixture/scripts/homebrew.sh"
 export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
 mkdir -p "$fixture/stow"/{tmux,nvim,pi}
 
@@ -33,16 +34,14 @@ for tool in uname apt-cache dpkg-query apt-get sudo curl brew rustup npm stow de
   ln -s "$tmp/driver" "$tmp/bin/$tool"
 done
 
-# Language candidates come first in the file to test explicit priorities;
-# enabled native keys must still run before a deferred language selection.
+# List some language tools before native packages to check deferred installs.
 printf '%s\n' \
   'bootstrap linux full curl apt curl' \
-  'packages all full editor cargo editor-cargo --features=fix' \
-  'packages linux full editor apt editor-apt' \
-  'packages all full editor brew-formula editor-brew' \
-  'packages linux full fallback apt fallback-apt' \
-  'packages all full fallback brew-formula fallback-brew' \
+  'bootstrap linux full homebrew custom' \
+  'bootstrap macos full homebrew custom' \
   'packages all full audit cargo cargo-audit --features=fix' \
+  'packages all full editor brew-formula editor-brew' \
+  'packages linux full linux-tool apt linux-tool-apt' \
   'packages all full native brew-formula native-brew' \
   'packages all full js npm dotfiles-npm' \
   'packages macos full window brew-cask window-app' \
@@ -99,9 +98,7 @@ invoke() {
   local entry=$1
   shift
 
-  # Reset per-run state so each scenario gets a fresh catalog and call log.
   : >"$MOCK_LOG"
-  rm -f "$tmp/brew-refreshed"
   (
     cd "$tmp/elsewhere"
     PATH="$tmp/bin" HOME="$tmp/home" "$fixture/$entry" "$@"
@@ -121,7 +118,7 @@ reject() {
 # Check listing and validation without invoking package managers.
 export MOCK_OS=Linux
 ok install.sh --list
-output 'if-no-brew'
+output 'bootstrap linux full homebrew custom homebrew'
 output 'editor-brew'
 not_called 'brew|'
 not_called 'apt-'
@@ -132,16 +129,35 @@ reject install.sh --list extra
 [[ ! -s $MOCK_LOG ]] || fail 'extra arguments ran commands'
 printf '%s\n' 'packages macos remote sneaky brew-formula sneaky' >>"$fixture/packages.list"
 reject install.sh
-output 'packages.list:14:'
+output 'packages.list:13:'
 count '|' 1 # uname only; even the unselected invalid row blocks Brew.
 cp "$tmp/full.list" "$fixture/packages.list"
 
+# Removing the custom row disables Brew setup, even for a full install.
+# An explicit script name works independently of the inventory key.
+grep -v '^bootstrap linux full homebrew custom' "$tmp/full.list" >"$fixture/packages.list"
+ok install.sh
+not_called 'brew|--version'
+not_called 'curl|'
+printf '%s\n' 'bootstrap linux full missing custom no-such-script' >>"$fixture/packages.list"
+reject install.sh
+output 'missing [custom/no-such-script]: cannot read'
+not_called 'apt-get|'
+# shellcheck disable=SC2016
+printf '%s\n' 'printf "%s\n" "custom-step|ran" >> "$MOCK_LOG"' >"$fixture/scripts/check.sh"
+grep -v '^bootstrap linux full homebrew custom' "$tmp/full.list" >"$fixture/packages.list"
+printf '%s\n' 'bootstrap linux full check-step custom check' >>"$fixture/packages.list"
+ok install.sh
+before 'apt-get|install|-y|--no-install-recommends|curl' 'custom-step|ran'
+before 'custom-step|ran' 'brew|install|'
+cp "$tmp/full.list" "$fixture/packages.list"
+
+# Reuse installed bootstrap prerequisites for regular full-profile scenarios.
+export MOCK_APT_INSTALLED=curl
 # Verify native installs precede deferred language tools on Linux.
 ok install.sh
 called 'brew|install|--formula|editor-brew'
-not_called '|editor-apt'
-not_called '|editor-cargo'
-called 'apt-get|install|-y|--no-install-recommends|fallback-apt'
+called 'apt-get|install|-y|--no-install-recommends|linux-tool-apt'
 count 'apt-get|-o|APT::Update::Error-Mode=any|update' 1
 called 'rustup|run|stable|cargo|install|cargo-audit|--features=fix'
 called 'rustup|component|add|--toolchain|stable|clippy'
@@ -154,23 +170,18 @@ not_called 'defaults|'
 not_called 'nvram|'
 count 'stow|' 2
 
-# Refresh partial catalogs once before selecting another provider.
-MOCK_COLD_CATALOG=formula ok install.sh
-count 'brew|update' 1
-count 'brew|formulae' 2
-before 'brew|update' 'brew|install|--formula|editor-brew'
-not_called '|editor-apt'
-MOCK_COLD_CATALOG=formula MOCK_BREW_UPDATE_FAIL=1 reject install.sh
-output 'command failed: brew update'
-not_called '|editor-apt'
+# A missing formula fails at Brew, without a catalog probe or provider switch.
+MOCK_FORMULA_MISS=editor-brew reject install.sh
+output 'No available formula: editor-brew'
+output 'editor [brew-formula/editor-brew]: command failed: brew install --formula editor-brew'
+not_called 'brew|update'
+not_called 'brew|formulae'
+not_called 'apt-get|install|'
+not_called '|cargo|install|'
+not_called 'stow|--'
 
-# Fall back to apt, then Cargo, only after confirmed native misses.
-MOCK_FORMULA_MISS=editor-brew ok install.sh
-count 'brew|update' 1
-called '|editor-apt'
-not_called '|editor-cargo'
-MOCK_FORMULA_MISS=editor-brew MOCK_APT_MISS=editor-apt MOCK_STABLE_MISSING=1 ok install.sh
-called 'rustup|run|stable|cargo|install|editor-cargo|--features=fix'
+# Stable Rust setup stays deferred until native installs finish.
+MOCK_STABLE_MISSING=1 ok install.sh
 called 'rustup|toolchain|install|stable|--profile|minimal|--no-self-update'
 before '|native-brew' '|toolchain|install|'
 
@@ -186,15 +197,14 @@ ln -s "$tmp/driver" "$tmp/bin/rustup"
 # Check that installed packages are reused and errors stop setup.
 MOCK_BREW_INSTALLED=editor-brew ok install.sh
 not_called '|install|--formula|editor-brew'
-not_called '|editor-apt'
-MOCK_CATALOG_FAIL=1 reject install.sh
-output 'editor [brew-formula/editor-brew]: command failed: brew formulae'
-not_called '|editor-apt'
 MOCK_BREW_FAIL=editor-brew reject install.sh
 output 'command failed: brew install --formula editor-brew'
-not_called '|editor-apt'
-MOCK_APT_POLICY_FAIL=fallback-apt reject install.sh
-output 'command failed: apt-cache policy fallback-apt'
+not_called 'apt-get|install|'
+MOCK_APT_MISS=linux-tool-apt reject install.sh
+output 'linux-tool [apt/linux-tool-apt]: no apt candidate'
+not_called 'apt-get|install|'
+MOCK_APT_POLICY_FAIL=linux-tool-apt reject install.sh
+output 'command failed: apt-cache policy linux-tool-apt'
 not_called 'stow|--'
 MOCK_APT_UPDATE_FAIL=1 reject install.sh
 output 'command failed:'
@@ -210,12 +220,9 @@ ok install.sh --list
 output 'window-app'
 count '|' 1
 
-MOCK_COLD_CATALOG=cask ok install.sh
-count 'brew|update' 1
-count 'brew|casks' 2
-before 'brew|update' 'brew|install|--cask|window-app'
+ok install.sh
+called 'brew|install|--cask|window-app'
 not_called 'apt-get|'
-not_called '|fallback-apt'
 not_called 'curl|'
 called 'defaults|write'
 before 'stow|' 'defaults|write'
@@ -280,9 +287,9 @@ if (( EUID != 0 )); then
   called 'opt/bin/brew|shellenv|bash'
   rm "$tmp/opt/bin/brew"
   export MOCK_OS=Linux
-  MOCK_BOOTSTRAP_PREFIX=linuxbrew ok install.sh
-  before 'sudo|-v' 'apt-get|'
+  MOCK_APT_INSTALLED='' MOCK_BOOTSTRAP_PREFIX=linuxbrew ok install.sh
   before 'apt-get|install|-y|--no-install-recommends|curl' 'curl|'
+  before 'sudo|-v' 'curl|'
   called 'linuxbrew/bin/brew|shellenv|bash'
   count 'apt-get|-o|APT::Update::Error-Mode=any|update' 1
   rm "$tmp/linuxbrew/bin/brew"
@@ -303,7 +310,7 @@ ok install.sh --remote
 count '|update' 1
 count 'apt-get|install|' 1
 before 'apt-cache|policy|tmux' 'apt-get|install|'
-called 'apt-get|install|-y|--no-install-recommends|ca-certificates|git|neovim|stow|tmux'
+called 'apt-get|install|-y|--no-install-recommends|git|ca-certificates|neovim|stow|tmux'
 [[ $(grep -cF 'stow|--' "$MOCK_LOG") == 2 &&
    $(grep -cE '^stow\|.*\|--stow\|tmux\|nvim$' "$MOCK_LOG") == 2 ]] ||
   fail 'remote linked groups other than tmux and nvim'
@@ -329,7 +336,7 @@ MOCK_DPKG_FAIL=1 reject install.sh --remote
 output 'command failed: dpkg-query'
 not_called 'apt-get|'
 MOCK_APT_INSTALL_FAIL=1 reject install.sh --remote
-output 'apt-get install -y --no-install-recommends ca-certificates git neovim stow tmux'
+output 'apt-get install -y --no-install-recommends git ca-certificates neovim stow tmux'
 not_called 'stow|--'
 rm "$tmp/bin/apt-get"
 reject install.sh --remote

@@ -70,7 +70,7 @@ manifest_load() {
         ;;
     esac
     case $provider in
-      apt|brew-formula|brew-cask|cargo|npm|rustup-component) ;;
+      apt|brew-formula|brew-cask|cargo|npm|rustup-component|custom) ;;
       *)
         manifest_error "$file" "$number" 'unknown provider'
         return 1
@@ -80,16 +80,18 @@ manifest_load() {
     # Limit each phase to the providers that the runner handles there.
     case $phase in
       bootstrap)
-        if [[ $platform != linux || $profile != full || $provider != apt ]]; then
-          manifest_error "$file" "$number" 'bootstrap requires linux full apt'
+        if [[ $provider != apt && $provider != custom ]]; then
+          manifest_error "$file" "$number" 'bootstrap requires apt or custom'
           return 1
         fi
         ;;
       packages)
-        if [[ $provider == rustup-component ]]; then
-          manifest_error "$file" "$number" 'Rustup components belong in toolchain'
-          return 1
-        fi
+        case $provider in
+          rustup-component|custom)
+            manifest_error "$file" "$number" 'packages does not allow rustup-component or custom'
+            return 1
+            ;;
+        esac
         ;;
       toolchain)
         if [[ $provider != rustup-component ]]; then
@@ -104,8 +106,8 @@ manifest_load() {
     esac
 
     # Enforce profile and platform boundaries before accepting package names.
-    if [[ $profile != full && ( $phase != packages || $platform != linux || $provider != apt ) ]]; then
-      manifest_error "$file" "$number" 'remote requires a linux apt packages row'
+    if [[ $profile != full && ( $platform != linux || $provider != apt ) ]]; then
+      manifest_error "$file" "$number" 'remote requires linux apt'
       return 1
     fi
     if [[ ( $provider == apt && $platform != linux ) || ( $provider == brew-cask && $platform != macos ) ]]; then
@@ -123,14 +125,12 @@ manifest_load() {
       return 1
     fi
 
-    # Reject duplicate providers wherever their selectors can overlap.
+    # A package key must select exactly one row per phase on a target.
     for i in "${!manifest_line[@]}"; do
-      # Compare phase, key, and provider before testing selector intersections.
       if [[ $phase == "${manifest_phase[i]}" && $key == "${manifest_key[i]}" &&
-            $provider == "${manifest_provider[i]}" &&
             ( $platform == "${manifest_platform[i]}" || $platform == all || ${manifest_platform[i]} == all ) &&
             ( $profile == "${manifest_profile[i]}" || $profile == both || ${manifest_profile[i]} == both ) ]]; then
-        manifest_error "$file" "$number" "duplicate provider for $phase/$key (overlaps line ${manifest_line[i]})"
+        manifest_error "$file" "$number" "multiple rows for $phase/$key (overlaps line ${manifest_line[i]})"
         return 1
       fi
     done

@@ -45,11 +45,6 @@ Main plugins:
 Plugins are managed with [lazy.nvim](https://github.com/folke/lazy.nvim).
 Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 
-## Package Manager
-
-Full prefers [Homebrew](https://brew.sh/) on macOS and [Linux](https://docs.brew.sh/Homebrew-on-Linux),
-then declared apt, Cargo, or npm alternatives. Remote uses apt only.
-
 ## Installing
 
 Review the installer, [packages](./packages.list), [configs](./stow),

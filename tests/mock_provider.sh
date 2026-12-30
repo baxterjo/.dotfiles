@@ -53,41 +53,20 @@ case $name in
     fi
     ;;
 
-  # Model receipts and catalogs separately; update warms the requested catalog.
+  # Model installed receipts and failures from Brew's install command.
   brew)
     case $1 in
       --version) printf 'Homebrew mock\n' ;;
       shellenv) printf 'export PATH=%q:$PATH\n' "${0%/*}" ;;
       list) printf '%s\n' "${MOCK_BREW_INSTALLED:-editor-brewish}" ;;
-      update)
-        [[ ${MOCK_BREW_UPDATE_FAIL:-} != 1 ]] || exit 2
-        : >"$MOCK_ROOT/brew-refreshed"
-        ;;
-      formulae)
-        [[ ${MOCK_CATALOG_FAIL:-} != 1 ]] || exit 2
-        if [[ ${MOCK_COLD_CATALOG:-} == formula && ! -f $MOCK_ROOT/brew-refreshed ]]; then
-          printf 'native-brew\n'
-          exit 0
-        fi
-        printf 'fallback-brewish\nnative-brew\n'
-        if [[ $MOCK_OS == Darwin ]]; then
-          printf 'fallback-brew\n'
-        fi
-        if [[ ${MOCK_FORMULA_MISS:-} != editor-brew ]]; then
-          printf 'editor-brew\n'
-        fi
-        ;;
-      casks)
-        if [[ ${MOCK_COLD_CATALOG:-} == cask && ! -f $MOCK_ROOT/brew-refreshed ]]; then
-          printf 'other-app\n'
-        else
-          printf 'window-app\n'
-        fi
-        ;;
       install)
         if [[ ${HOMEBREW_NO_ASK:-} != 1 ]]; then
           printf '%s\n' 'Homebrew install did not disable confirmation' >&2
           exit 2
+        fi
+        if [[ $2 == --formula && ${MOCK_FORMULA_MISS:-} == "$3" ]]; then
+          printf 'No available formula: %s\n' "$3" >&2
+          exit 1
         fi
         [[ ${MOCK_BREW_FAIL:-} != "$3" ]] || exit 2
         ;;

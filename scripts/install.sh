@@ -54,17 +54,6 @@ matches() {
      ( ${manifest_profile[i]} == both || ${manifest_profile[i]} == "$profile" ) ]]
 }
 
-# Print the selection tier for a package provider.
-# Args: $1 — provider token.
-priority() {
-  case $1 in
-    brew-formula|brew-cask) printf 1 ;;
-    apt) printf 2 ;;
-    cargo|npm) printf 3 ;;
-    rustup-component) printf 4 ;;
-  esac
-}
-
 # Detect the host platform and reject unsupported profile combinations.
 check_platform() {
   local kernel tool
@@ -86,21 +75,13 @@ check_platform() {
 
 # Print matching inventory rows without running any package managers.
 list_rows() {
-  local i rank
+  local i
   printf 'Profile: %s (%s)\n' "$profile" "$platform"
-  printf 'PRIORITY  PHASE PLATFORM PROFILE KEY PROVIDER PACKAGE [ARGS]\n'
+  printf 'PHASE PLATFORM PROFILE KEY PROVIDER PACKAGE [ARGS]\n'
 
   for i in "${!manifest_line[@]}"; do
     matches "$i" || continue
-
-    # Bootstrap prerequisites aren't part of ordinary provider selection.
-    if [[ ${manifest_phase[i]} == bootstrap ]]; then
-      rank=if-no-brew
-    else
-      rank=$(priority "${manifest_provider[i]}")
-    fi
-
-    printf '%-10s%s %s %s %s %s %s%s\n' "$rank" "${manifest_phase[i]}" "${manifest_platform[i]}" \
+    printf '%s %s %s %s %s %s%s\n' "${manifest_phase[i]}" "${manifest_platform[i]}" \
       "${manifest_profile[i]}" "${manifest_key[i]}" "${manifest_provider[i]}" "${manifest_package[i]}" \
       "${manifest_option[i]:+ ${manifest_option[i]}}"
   done
@@ -167,13 +148,12 @@ apt_candidate() {
 }
 
 # Verify all required apt candidates before installing them together.
-# Args: $1 — manifest phase to install for the current profile.
-required_apt_set() {
-  local phase=$1 i package context
-  # Collect matching packages that are not already installed.
+# Args: $@ — applicable apt row indexes.
+install_apt_rows() {
+  local i package context
+  # Collect packages that are not already installed.
   local -a missing=()
-  for i in "${!manifest_line[@]}"; do
-    matches "$i" && [[ ${manifest_phase[i]} == "$phase" ]] || continue
+  for i in "$@"; do
     package=${manifest_package[i]}
     context=$(row_context "$i")
     if ! apt_installed "$package" "$context"; then
@@ -197,122 +177,61 @@ required_apt_set() {
   fi
 }
 
-# Homebrew: discover or install Brew, then check its package catalogs.
-
-# Locate Homebrew, load its environment, and verify it runs.
-load_brew() {
-  local prefix shellenv
-  if ! command -v brew >/dev/null; then
-    case $platform in
-      macos)
-        for prefix in /opt/homebrew /usr/local; do
-          [[ -x $prefix/bin/brew ]] && break
-        done
-        ;;
-      linux) prefix=/home/linuxbrew/.linuxbrew ;;
-    esac
-    [[ -x $prefix/bin/brew ]] || return 1
-    shellenv=$("$prefix/bin/brew" shellenv bash) || command_failed 'Homebrew setup' "$prefix/bin/brew" shellenv bash
-    eval "$shellenv" || fail 'Homebrew setup: could not load brew shellenv'
-    command -v brew >/dev/null || fail 'Homebrew setup: brew shellenv did not put brew on PATH'
-  fi
-  run 'Homebrew setup' brew --version >/dev/null
+# Run a trusted repo-local step in this shell so it can update PATH.
+# Args: $1 — absolute script path.
+run_custom() {
+  # shellcheck source=/dev/null
+  . "$1" "$platform"
 }
 
-# Reuse Homebrew or install it with the required host prerequisites.
-setup_brew() {
-  local installer url=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
-  export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1
-  if load_brew; then
-    return
+# Run bootstrap for either profile. Remote package rows are also mandatory apt
+# installs, so keep them in the same batch when no custom step separates them.
+setup_packages() {
+  local phase i script
+  local -a phases=(bootstrap) steps=() apt_rows=()
+  if [[ $profile == remote ]]; then
+    phases+=(packages)
   fi
+  for phase in "${phases[@]}"; do
+    for i in "${!manifest_line[@]}"; do
+      matches "$i" && [[ ${manifest_phase[i]} == "$phase" ]] || continue
+      if [[ ${manifest_provider[i]} == custom ]]; then
+        script=$repo/scripts/${manifest_package[i]}.sh
+        [[ -f $script && -r $script ]] || fail "$(row_context "$i"): cannot read $script"
+      fi
+      steps+=("$i")
+    done
+  done
 
-  # Authenticate sudo before invoking the noninteractive Homebrew installer.
-  (( EUID != 0 )) || fail 'Homebrew bootstrap requires a non-root user with sudo access'
-  command -v sudo >/dev/null || fail 'Homebrew bootstrap requires sudo access'
-  run 'Homebrew bootstrap requires sudo access' sudo -v
-  if [[ $platform == linux ]]; then
-    required_apt_set bootstrap
-  fi
-
-  # Let Homebrew install Command Line Tools on macOS.
-  installer=$(curl -fsSL "$url") || command_failed 'Homebrew bootstrap' curl -fsSL "$url"
-  NONINTERACTIVE=1 run 'Homebrew bootstrap' /bin/bash -c "$installer"
-  load_brew || fail 'Homebrew bootstrap finished but brew was not found'
-}
-
-# Match a complete output line rather than a substring.
-# Args: $1 — newline-delimited output; $2 — exact line to find.
-contains_line() {
-  [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]
-}
-
-# Cache formula and cask catalogs for this run.
-formula_catalog='' cask_catalog='' formula_loaded=false cask_loaded=false brew_refreshed=false
-
-# Load the requested catalog and check for an exact name.
-# Args: $1 — formula or cask; $2 — package name; $3 — operation context.
-brew_catalog_has() {
-  local kind=$1 package=$2 context=$3
-  if [[ $kind == formula ]]; then
-    if ! $formula_loaded; then
-      formula_catalog=$(brew formulae) || command_failed "$context" brew formulae
-      formula_loaded=true
+  for i in ${steps[@]+"${steps[@]}"}; do
+    if [[ ${manifest_provider[i]} == apt ]]; then
+      apt_rows+=("$i")
+    else
+      install_apt_rows ${apt_rows[@]+"${apt_rows[@]}"}
+      apt_rows=()
+      run_custom "$repo/scripts/${manifest_package[i]}.sh"
     fi
-    contains_line "$formula_catalog" "$package" || return 1
-  else
-    if ! $cask_loaded; then
-      cask_catalog=$(brew casks) || command_failed "$context" brew casks
-      cask_loaded=true
-    fi
-    contains_line "$cask_catalog" "$package" || return 1
-  fi
+  done
+  install_apt_rows ${apt_rows[@]+"${apt_rows[@]}"}
 }
 
-# Install a Homebrew package, returning 1 only for a catalog miss.
+# Install the declared Homebrew package unless it is already installed.
 # Args: $1 — provider token; $2 — package name; $3 — operation context.
-brew_try() {
+install_brew() {
   local provider=$1 package=$2 context=$3 kind installed
+  command -v brew >/dev/null || fail "$context: brew not found; enable the Homebrew bootstrap step or put brew on PATH"
   case $provider in
     brew-formula) kind=formula ;;
     brew-cask) kind=cask ;;
   esac
 
   installed=$(brew list "--$kind" -1) || command_failed "$context" brew list "--$kind" -1
-  if contains_line "$installed" "$package"; then
+  if [[ $'\n'$installed$'\n' == *$'\n'"$package"$'\n'* ]]; then
     return 0
-  fi
-
-  # Refresh both catalogs once before trusting any miss.
-  if ! brew_catalog_has "$kind" "$package" "$context"; then
-    if $brew_refreshed; then
-      return 1
-    fi
-    run "$context (refresh catalog)" brew update
-    brew_refreshed=true formula_loaded=false cask_loaded=false
-    brew_catalog_has "$kind" "$package" "$context" || return 1
   fi
 
   # Approve Homebrew's install plan without bypassing macOS or sudo prompts.
   HOMEBREW_NO_ASK=1 run "$context" brew install "--$kind" "$package"
-}
-
-# Try the row's native provider; only a confirmed catalog miss allows fallback.
-# Args: $1 — manifest row index.
-try_native() {
-  local i=$1 package context
-  package=${manifest_package[i]}
-  context=$(row_context "$i")
-  case ${manifest_provider[i]} in
-    brew-*) brew_try "${manifest_provider[i]}" "$package" "$context" ;;
-    apt)
-      if apt_installed "$package" "$context"; then
-        return 0
-      fi
-      apt_candidate "$package" "$context" || return 1
-      apt_run "$context" install -y --no-install-recommends "$package"
-      ;;
-  esac
 }
 
 # Prepare stable Rust without changing the user's default toolchain.
@@ -346,41 +265,18 @@ setup_rust() {
   stable_bin=${rustc%/*}
 }
 
-# Install full-profile packages by provider priority, deferring language tools.
+# Install full-profile packages from their declared providers, deferring language tools.
 full_packages() {
-  local i j key tier selected context stable_bin tried=''
-  local -a seen=() deferred=()
+  local i context stable_bin
+  local -a deferred=()
 
-  # Resolve each package key in its first appearance order.
   for i in "${!manifest_line[@]}"; do
     matches "$i" && [[ ${manifest_phase[i]} == packages ]] || continue
-    key=${manifest_key[i]}
-    # Skip processed keys; the array guard supports Bash 3.2 with nounset.
-    for j in ${seen[@]+"${seen[@]}"}; do
-      [[ $j != "$key" ]] || continue 2
-    done
-    seen+=("$key")
-    selected=false tried=''
-
-    # Search tiers first, keeping manifest order within tiers.
-    for tier in 1 2 3; do
-      for j in "${!manifest_line[@]}"; do
-        # Filter to applicable alternatives for the same key.
-        matches "$j" && [[ ${manifest_phase[j]} == packages && ${manifest_key[j]} == "$key" ]] || continue
-        [[ $(priority "${manifest_provider[j]}") == "$tier" ]] || continue
-        if [[ $tier == 3 ]]; then
-          # Reserve the language fallback until native installs finish.
-          deferred+=("$j")
-        elif ! try_native "$j"; then
-          # Record confirmed misses and keep searching this tier.
-          tried+=" $(row_context "$j")"
-          continue
-        fi
-        selected=true
-        break 2 # Leave both the row and tier loops once selected.
-      done
-    done
-    $selected || fail "no available candidate for $key; catalog misses:$tried"
+    case ${manifest_provider[i]} in
+      brew-*) install_brew "${manifest_provider[i]}" "${manifest_package[i]}" "$(row_context "$i")" ;;
+      apt) install_apt_rows "$i" ;;
+      cargo|npm) deferred+=("$i") ;;
+    esac
   done
 
   # Queue Rustup components after the deferred language packages.
@@ -441,11 +337,10 @@ main() {
   fi
 
   # Install and link only what the profile selects.
+  setup_packages
   if [[ $profile == remote ]]; then
-    required_apt_set packages
     stow_configs "$repo/stow" tmux nvim
   else
-    setup_brew
     full_packages
     stow_configs "$repo/stow"
 

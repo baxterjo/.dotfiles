@@ -48,9 +48,9 @@ find_brew() {
   fail 'Homebrew was not found after installation'
 }
 
-# Verify full-profile Homebrew receipts and stable Rust packages.
+# Verify full-profile Homebrew availability and receipts, plus stable Rust packages.
 verify_packages() (
-  local brew shellenv formulas casks rustup rustc cargo components i p
+  local brew shellenv formulas casks formula_catalog cask_catalog rustup rustc cargo components i p
 
   # Load the package expectations from the installed checkout.
   # shellcheck source=scripts/manifest.sh
@@ -64,6 +64,8 @@ verify_packages() (
   export PATH="$CARGO_HOME/bin:$PATH"
   formulas=$("$brew" list --formula -1)
   casks=$("$brew" list --cask -1)
+  formula_catalog=$("$brew" formulae)
+  cask_catalog=$("$brew" casks)
 
   # Keg-only Rustup may not be on PATH. Read receipts from stable only.
   rustup=$(command -v rustup || printf '%s/bin/rustup' "$("$brew" --prefix rustup)")
@@ -78,9 +80,11 @@ verify_packages() (
 
     case ${manifest_provider[i]} in
       brew-formula)
+        grep -Fxq -- "$p" <<<"$formula_catalog" || fail "formula not in catalog: $p"
         grep -Fxq -- "$p" <<<"$formulas" || fail "missing formula: $p"
         ;;
       brew-cask)
+        grep -Fxq -- "$p" <<<"$cask_catalog" || fail "cask not in catalog: $p"
         grep -Fxq -- "$p" <<<"$casks" || fail "missing cask: $p"
         ;;
       cargo)
