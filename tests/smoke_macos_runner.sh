@@ -75,7 +75,7 @@ verify_packages() (
 
   # Ignore rows that don't apply to the macOS full profile.
   for i in "${!manifest_line[@]}"; do
-    [[ ${manifest_platform[i]} != linux && ${manifest_profile[i]} != remote ]] || continue
+    manifest_matches "${manifest_platform[i]}" macos && [[ ${manifest_profile[i]} != remote ]] || continue
     p=${manifest_package[i]}
 
     case ${manifest_provider[i]} in

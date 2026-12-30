@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Run the full or remote installer twice in a disposable Debian 13 container.
+# Run the full or remote installer twice in a disposable Linux container.
 # Verify packages and config links, and check that reruns preserve unrelated files.
 set -euo pipefail
 
-# Select the installer profile for a disposable Debian container.
+# Arch publishes its base image for x86_64 only.
 case ${1:-} in
-  debian-full) profile=full ;;
-  debian-remote) profile=remote ;;
+  debian-full|debian-remote) image=(debian:13) ;;
+  arch-full|arch-remote)
+    image=(--platform linux/amd64 --env "DOCKER_ARCH=$(docker info --format '{{.Architecture}}')" archlinux:base)
+    ;;
   *)
-    printf 'Usage: %s {debian-full|debian-remote}\n' "$0" >&2
+    printf 'Usage: %s {debian-full|debian-remote|arch-full|arch-remote}\n' "$0" >&2
     exit 2
     ;;
 esac
@@ -34,15 +36,32 @@ git -C "$repo" ls-files -z -- install.sh packages.list scripts/ stow/ |
 chmod -R a+rX "$snapshot"
 
 # Mount the clean snapshot read-only for installation.
-docker run --rm -i --mount "type=bind,source=$snapshot,target=/dotfiles,readonly" debian:13 bash -se -- "$profile" <<'CONTAINER'
+docker run --rm -i --mount "type=bind,source=$snapshot,target=/dotfiles,readonly" "${image[@]}" bash -se -- "${1#*-}" <<'CONTAINER'
 set -euo pipefail
 . /etc/os-release
 printf 'Smoke: %s %s (%s)\n' "$PRETTY_NAME" "$(uname -m)" "$1"
-export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+export LC_ALL=C
+
+# Bring only the disposable test image up to date, before the baseline.
+case $ID in
+  debian)
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get -o APT::Update::Error-Mode=any update
+    apt-get install -y --no-install-recommends sudo
+    ;;
+  arch)
+    # ARM emulation cannot install pacman's x86 seccomp filter. Limit this
+    # workaround to the disposable guest; keep Docker's own filter intact.
+    if [[ $DOCKER_ARCH == aarch64 || $DOCKER_ARCH == arm64 ]]; then
+      awk '/^#DisableSandboxSyscalls$/ {sub(/^#/, "")} {print}' /etc/pacman.conf > /tmp/pacman.conf
+      mv /tmp/pacman.conf /etc/pacman.conf
+    fi
+    pacman -Syu --needed --noconfirm sudo diffutils
+    ;;
+  *) exit 2 ;;
+esac
 
 # Provision a non-root test user with sudo access.
-apt-get -o APT::Update::Error-Mode=any update
-apt-get install -y --no-install-recommends sudo
 useradd -m -s /bin/bash smoke
 printf 'smoke ALL=(ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/smoke
 chmod 0440 /etc/sudoers.d/smoke
@@ -51,13 +70,27 @@ sudo -u smoke -H bash -se -- "$1" <<'USER'
 set -euo pipefail
 cd "$HOME"
 profile=$1
+. /etc/os-release
 brew=/home/linuxbrew/.linuxbrew/bin/brew
 test ! -e "$brew"
 printf 'preserve me\n' > unrelated
 
-# Print the sorted list of currently installed apt packages.
-installed_apt() {
-  dpkg-query -W -f='${db:Status-Status} ${Package}\n' | awk '$1 == "installed" {print $2}' | sort -u
+# Print installed names and predict required dependencies without installing.
+installed_native() {
+  if [[ $ID == arch ]]; then
+    pacman -Qq
+  else
+    dpkg-query -W -f='${db:Status-Status} ${Package}\n' | awk '$1 == "installed" {print $2}'
+  fi
+}
+
+planned_remote() {
+  if [[ $ID == arch ]]; then
+    pacman -Sp --needed --print-format '%n' "$@"
+  else
+    apt-get --simulate install --no-install-recommends "$@" |
+      awk '$1 == "Inst" {sub(/:.*/, "", $2); print $2}'
+  fi
 }
 
 # Verify a home symlink points back into its Stow group.
@@ -71,10 +104,10 @@ check_link() {
 # Check the remote package set and reject extra tools or links.
 verify_remote() {
   local p path
-  installed_apt >actual-apt
-  diff -u expected-apt actual-apt
-  for p in ca-certificates git stow tmux neovim; do
-    dpkg-query -W -f='${Status} ${Version}\n' "$p" | grep '^install ok installed '
+  installed_native | sort -u >actual-native
+  diff -u expected-native actual-native
+  for p in "${remote_packages[@]}"; do
+    grep -Fxq "$p" actual-native
   done
   test -s /etc/ssl/certs/ca-certificates.crt
 
@@ -104,14 +137,16 @@ verify_full() (
   local i p installed catalog rustup rustc cargo_packages components
   . /dotfiles/scripts/manifest.sh
   manifest_load /dotfiles/packages.list
+  local target=deb-linux
+  [[ $ID != arch ]] || target=arch-linux
 
   # Check installed Linux formulas against the current catalog.
   eval "$("$brew" shellenv bash)"
   installed=$(brew list --formula -1)
   catalog=$(brew formulae)
   for i in "${!manifest_line[@]}"; do
-    [[ ${manifest_phase[i]} == packages && ${manifest_provider[i]} == brew-formula &&
-       ${manifest_platform[i]} != macos ]] || continue
+    manifest_matches "${manifest_platform[i]}" "$target" || continue
+    [[ ${manifest_phase[i]} == packages && ${manifest_provider[i]} == brew-formula ]] || continue
     p=${manifest_package[i]}
     grep -Fxq "$p" <<<"$catalog" || {
       printf 'Formula not in catalog: %s\n' "$p" >&2
@@ -130,12 +165,14 @@ verify_full() (
   rustc=$("$rustup" which --toolchain stable rustc)
   cargo_packages=$(PATH="${rustc%/*}:$PATH" "$rustup" run stable cargo install --list)
   for i in "${!manifest_line[@]}"; do
+    manifest_matches "${manifest_platform[i]}" "$target" || continue
     [[ ${manifest_provider[i]} == cargo ]] || continue
     p=${manifest_package[i]}
     grep -Fq "$p v" <<<"$cargo_packages"
   done
   components=$("$rustup" component list --toolchain stable --installed)
   for i in "${!manifest_line[@]}"; do
+    manifest_matches "${manifest_platform[i]}" "$target" || continue
     [[ ${manifest_provider[i]} == rustup-component ]] || continue
     p=${manifest_package[i]}
     grep -q "^$p-" <<<"$components"
@@ -173,13 +210,12 @@ set --
 if [[ $profile == remote ]]; then
   set -- --remote
 
-  # Derive expected apt dependencies from the distro solver.
-  planned=$(apt-get --simulate install --no-install-recommends ca-certificates git stow tmux neovim)
-  # Merge the starting package set with simulated installs.
+  # Merge the starting package set with the distro solver's prediction.
+  remote_packages=(git ca-certificates neovim stow tmux)
   {
-    installed_apt
-    awk '$1 == "Inst" {sub(/:.*/, "", $2); print $2}' <<<"$planned"
-  } | sort -u >expected-apt
+    installed_native
+    planned_remote "${remote_packages[@]}"
+  } | sort -u >expected-native
 fi
 
 # Verify initial setup and rerun preserve unrelated files.

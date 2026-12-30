@@ -19,7 +19,7 @@ test-bootstrap:
 test-install:
     bash tests/test_install.sh
 
-# Run a Docker smoke test: debian-full or debian-remote.
+# Run a Docker smoke test: debian-full, debian-remote, arch-full, or arch-remote.
 smoke-linux case:
     ./tests/smoke_linux.sh "$1"
 
