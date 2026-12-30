@@ -21,8 +21,8 @@ stow/pi/**/node_modules/
 stow/ssh/.ssh/*
 !stow/ssh/.ssh/config
 
-# Only keep gpg config files.
-stow/gnupg/.gnupg/*
-!stow/gnupg/.gnupg/gpg-agent.conf
-!stow/gnupg/.gnupg/gpg.conf
-!stow/gnupg/.gnupg/pinentry-shim
+# Never track state left in the retired GnuPG group.
+/stow/gnupg/
+
+plans/*
+.research/*

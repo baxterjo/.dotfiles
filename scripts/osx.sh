@@ -1,22 +1,19 @@
+#!/usr/bin/env bash
+
+# Apply the full profile's macOS preferences without restarting.
 setup_osx() {
-  info "Configuring MacOS default settings"
+  printf 'Configuring macOS defaults\n'
 
   # Avoid creating .DS_Store files on network volumes
   defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
 
-  # Show path bar
+  # Finder: show paths, hidden files, and the status bar.
   defaults write com.apple.finder ShowPathbar -bool true
-
-  # Show hidden files inside the finder
   defaults write com.apple.finder "AppleShowAllFiles" -bool true
-
-  # Show Status Bar
   defaults write com.apple.finder "ShowStatusBar" -bool true
 
-  # Do not show warning when changing the file extension
+  # Finder: allow extension changes without a warning and search the current folder.
   defaults write com.apple.finder FXEnableExtensionChangeWarning -bool false
-
-  # Set search scope to current folder
   defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
 
   # Save screenshots in PNG format (other options: BMP, GIF, JPG, PDF, TIFF)
@@ -30,7 +27,7 @@ setup_osx() {
   defaults write com.apple.finder NewWindowTarget -string "PfHm"
   defaults write com.apple.finder NewWindowTargetPath -string "file:///${HOME}/"
 
-  # Set Dock autohide
+  # Dock: keep it visible, minimize windows into app icons, and hide recent apps.
   defaults write com.apple.dock autohide -bool false
   defaults write com.apple.dock largesize -float 128
   defaults write com.apple.dock "minimize-to-application" -bool true
@@ -42,4 +39,32 @@ setup_osx() {
 
   # Disable startup sound
   sudo nvram SystemAudioVolume=%01
+}
+
+# Set up the GitHub SSH key only when requested interactively.
+# The opt-in variable's value is never used as a passphrase or comment.
+setup_github_ssh() {
+  # Skip SSH setup without opt-in or terminal input.
+  if [[ -z ${SSH_PASSPHRASE+x} || ! -t 0 ]]; then
+    return
+  fi
+
+  # Refuse paths that could send keys into the checkout.
+  if [[ -L $HOME/.ssh || ! -d $HOME/.ssh ]]; then
+    printf '%s\n' \
+      'SSH setup requires ~/.ssh to be a real directory, not a symlink.' \
+      'Move any existing ~/.ssh symlink or non-directory aside without deleting its target.' \
+      'Create ~/.ssh with mkdir -m 700 "$HOME/.ssh", restore any existing keys outside the checkout, then rerun the installer.' >&2
+    return 1
+  fi
+
+  # Preserve existing key files and let ssh-keygen prompt.
+  local key=$HOME/.ssh/id_ed25519
+  if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
+    ssh-keygen -t ed25519 -f "$key"
+  fi
+
+  # Load the selected key and show how to copy its public half.
+  ssh-add --apple-use-keychain "$key"
+  printf 'To add your key to GitHub: pbcopy < ~/.ssh/id_ed25519.pub\n'
 }

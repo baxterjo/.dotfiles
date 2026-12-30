@@ -12,7 +12,6 @@ fi
 : "$LC_ALL:=\"en_US.UTF-8\""
 
 export EDITOR="nvim"
-export GPG_TTY=$(tty)
 export HOMEBREW_NO_ANALYTICS=1
 export HOMEBREW_NO_INSECURE_REDIRECT=1
 export LANG LANGUAGE LC_CTYPE LC_ALL
@@ -21,11 +20,15 @@ export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/rg"
 # export TERM="screen-256color"
 export PATH=$HOME/.local/bin:$HOME/bin:$HOME/.cargo/bin:$PATH
 
-source $HOME/.cargo/env
-
 # Common homebrew path initialization
 command -v brew &> /dev/null || export PATH="/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:$PATH"
 command -v brew &> /dev/null && eval "$(brew shellenv)"
+
+# Add Homebrew's Rust proxies unless user-managed Rustup exists.
+if [[ ! -x $HOME/.cargo/bin/rustup && -n ${HOMEBREW_PREFIX:-} &&
+      -x $HOMEBREW_PREFIX/opt/rustup/bin/cargo ]]; then
+  path=("$HOMEBREW_PREFIX/opt/rustup/bin" $path)
+fi
 
 # zsh-init
 source "${HOMEBREW_PREFIX}/opt/zinit/zinit.zsh"
@@ -100,9 +103,6 @@ bindkey "^[m" copy-prev-shell-word # [M-m] useful for renaming files to add suff
 # this keeps ls and ll aliased correctly
 alias ls="eza --group-directories-first -G --color auto --icons -a -s type"
 alias ll="eza --group-directories-first -l --color always --icons -a -s type"
-
-# Rust
-[ -f $HOME/.cargo/env ] && source $HOME/.cargo/env
 
 # FZF
 

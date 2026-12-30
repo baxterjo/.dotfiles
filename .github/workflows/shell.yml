@@ -1,19 +1,18 @@
-name: shell
+name: ShellCheck
+
 on:
-  workflow_dispatch:
-    
-  push:
-    paths:
-      - "**/*.sh"
-      - ".github/workflows/shell.yml"
-    branches:
-      - "main"
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
 jobs:
-  lint:
-    name: lint
-    runs-on: ubuntu-latest
-    container: koalaman/shellcheck-alpine:v0.8.0
+  shellcheck:
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v3
-      - name: Check shell scripts
-        run: shellcheck -S warning -a -x install.sh
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bash syntax and ShellCheck
+        run: /bin/bash tests/check_shell.sh

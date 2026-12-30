@@ -7,9 +7,12 @@
 ```
 
 [![shellcheck](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
+[![Debian full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml)
+[![Debian remote E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml)
+[![macOS full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-My dotfiles to set up a dev environment in a **MacOS** or **Ubuntu** machine.
+My dotfiles for setting up a development environment on **macOS** or **apt-based Linux**.
 Summary:
 
 - Installs all the packages and apps I use
@@ -20,12 +23,13 @@ Summary:
 
 Main apps:
 
-- Terminal: [Rex](https://www.superlogical.com/rex) OR [Ghostty](https://ghostty.org/) and [tmux](https://github.com/tmux/tmux)
+- Terminal: [Rex](https://www.superlogical.com/rex)
+  OR [Ghostty](https://ghostty.org/) and [tmux](https://github.com/tmux/tmux)
 - Shell: [zsh](https://www.zsh.org/)
 - Text Editor: [neovim](https://neovim.io/)
 - Browser: [Firefox](https://www.firefox.com/en-US/)
 
-For more details check the [apps](./scripts/apps.sh) script.
+See [packages.list](./packages.list) for the complete app and CLI inventory.
 
 ## Neovim Plugins
 
@@ -41,68 +45,49 @@ Main plugins:
 Plugins are managed with [lazy.nvim](https://github.com/folke/lazy.nvim).
 Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 
-## Package Manager
-
-This repo uses [homebrew](https://brew.sh/) and [linuxbrew](https://docs.brew.sh/Homebrew-on-Linux) wherever possible to reduce redundancy in the installation scripts.
-If hombrew is determined not to be a viable option for installation of an app or CLI, the operating system's default package manager is used.
-
-## CLI
-
-All CLI apps are listed in the [packages](./scripts/packages.sh) script.
-CLIs from other sources like `cargo` are listed in [cli](./scripts/cli.sh) script.
-
 ## Installing
 
-> [!WARNING]
-> Please review the scripts and packages that are installed and settings before running the install script
+Review the installer, [packages](./packages.list), [configs](./stow),
+and [macOS defaults](./scripts/osx.sh) before running it.
 
-For a full installation, run the `dotfiles` script:
+- **Full:** macOS or apt-based Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
+  Run as a regular user with sudo access.
+- **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, Neovim,
+  and CA certificates system-wide with apt. Links only tmux and Neovim configs in your home directory.
+  Some plugins may require newer Neovim.
 
-```sh
-# Linux
-curl \
-    --proto '=https' \
-    --tlsv1.2 \
-    -fsSL \
-    https://raw.githubusercontent.com/baxterjo/.dotfiles/main/dotfiles \
-    | bash
-```
+### New machine
 
-To install only config:
+Run from a terminal outside any checkout. Linux needs Bash, curl, and Git.
+Review the [bootstrap launcher](https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh), then run the command for your profile:
 
-1. Clone this repository
-1. CD into the repository
-1. Run
+**Full**
 
 ```sh
-stow -d stow --verbose 1 --target "${HOME}" "to_stow"
+curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash -s -- --bootstrap
 ```
 
-## Installing on Remote Machines
-
-To install just tmux, neovim, and their configs on a remote macOS or Debian machine:
+**Remote**
 
 ```sh
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install-remote.sh)"
+curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash -s -- --bootstrap --remote
 ```
 
-## Reusing
+On a fresh Mac, finish the Command Line Tools dialog, then press Enter.
+The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
 
-In order to reuse these scripts, here a summary of files you can change/adapt to your needs:
-
-- `scripts/packages.sh`: all the `homebrew` taps and packages to install
-- `scripts/apps.sh`: `homebrew` casks to install
-- `scripts/cli.sh`: CLI apps from different sources
-- `scripts/osx.sh`: **MacOS** settings
-- `scripts/config.sh`: general settings and dotfiles
-
-## Testing Stow
-
-Simulate `stow` links
+### Existing checkout or archive
 
 ```sh
-stow -nSv nvim
+./install.sh --list           # preview full package candidates without installing
+./install.sh                  # full
+./install.sh --remote --list  # preview remote candidates
+./install.sh --remote         # remote
+./install.sh --configs-only   # link all configs without installing packages (requires GNU Stow)
 ```
+
+Keep the checkout or archive in place: Stow links point into it.
+If Stow reports conflicts, back up the reported paths and rerun.
 
 ## License / Credits
 

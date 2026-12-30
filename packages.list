@@ -1,0 +1,99 @@
+# phase platform profile key provider [package-name] [--features=...]
+# Package-name is optional and defaults to the key. For a custom bootstrap
+# step, it names a trusted script in scripts/ without the .sh suffix. The
+# runner sources the script with the selected platform as its first argument.
+# Bootstrap runs selected steps in row order, before ordinary packages.
+#
+# Keep remote minimal. Select one provider per phase, key, platform, and profile.
+# Native packages run in row order; Cargo/npm and Rustup components are deferred.
+# Use canonical provider names, verify target availability, and explain mappings inline.
+#
+# Validate: bash tests/test_manifest.sh
+# Preview: ./install.sh --list or ./install.sh --remote --list
+
+# Linux prerequisites, followed by Homebrew for full installs
+bootstrap linux full build-essential apt
+bootstrap linux full ca-certificates apt
+bootstrap linux full curl apt
+bootstrap linux full file apt
+bootstrap linux both git apt
+bootstrap linux full procps apt
+bootstrap linux full homebrew custom
+bootstrap macos full homebrew custom
+
+# Networking and certificates
+packages linux remote ca-certificates apt # HTTPS for Neovim plugin bootstrap
+packages all full curl brew-formula
+packages all full nmap brew-formula
+packages macos full telnet brew-formula # Brew formula requires macOS
+packages all full wget brew-formula
+
+# Build tools, libraries, and runtimes
+packages all full cmake brew-formula
+packages all full llvm brew-formula
+packages all full openssl brew-formula openssl@4 # Brew's openssl alias
+packages all full pkg-config brew-formula pkgconf # Lets Cargo find Brew's OpenSSL when building cargo-update
+packages all full protobuf brew-formula
+packages all full python3 brew-formula python@3.15 # Brew's python3 alias
+packages all full luarocks brew-formula
+packages all full rustup brew-formula
+
+# Version control, editors, and configuration
+packages macos full git brew-formula
+packages all full ctags brew-formula
+packages all full neovim brew-formula
+packages linux remote neovim apt # Distro version may be too old for plugins
+packages all full pi-coding-agent brew-formula
+packages all full stow brew-formula
+packages linux remote stow apt
+
+# Shell, terminal, and file utilities
+packages linux full zsh brew-formula
+packages all full zinit brew-formula # Zsh plugin manager
+packages all full tmux brew-formula
+packages linux remote tmux apt
+packages all full bat brew-formula # Syntax-highlighted cat
+packages all full bottom brew-formula # System monitor
+packages all full eza brew-formula # File listing
+packages all full fd brew-formula # File search
+packages all full figlet brew-formula # ASCII art
+packages all full fzf brew-formula
+packages all full hyperfine brew-formula # Benchmarking
+packages all full jq brew-formula
+packages all full ripgrep brew-formula
+packages all full sd brew-formula # Search and replace
+packages all full zoxide brew-formula
+
+# Formatters, linters, and schema tooling
+packages all full black brew-formula # Python formatter
+packages all full isort brew-formula
+packages all full shellcheck brew-formula
+packages all full stylua brew-formula
+
+# Media tools
+packages all full ffmpeg brew-formula # Media manipulation
+packages all full imagemagick brew-formula
+
+# macOS desktop applications and utilities (full setup only)
+packages macos full mas brew-formula # Mac App Store CLI
+packages macos full betterdisplay brew-cask # Display settings
+packages macos full docker brew-cask docker-desktop # Formerly docker
+packages macos full firefox brew-cask
+packages macos full font-meslo-lg-nerd-font brew-cask
+packages macos full keycastr brew-cask
+packages macos full linearmouse brew-cask # Scroll directions
+packages macos full tidal brew-cask
+packages macos full wireshark brew-cask wireshark-app # Formerly wireshark
+
+# Cargo tools (installed after native packages)
+packages all full cargo-audit cargo --features=fix
+packages all full cargo-edit cargo
+packages all full cargo-expand cargo
+packages all full cargo-llvm-cov cargo
+packages all full cargo-nextest cargo
+packages all full cargo-update cargo
+
+# Rustup components (added to stable after Cargo tools)
+toolchain all full rustfmt rustup-component
+toolchain all full clippy rustup-component
+toolchain all full rust-analyzer rustup-component

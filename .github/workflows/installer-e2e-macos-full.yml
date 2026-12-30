@@ -1,0 +1,28 @@
+name: Installer E2E (macOS full)
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS smoke (full)
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'installer-main' || 'installer-branch-approval' }}
+      deployment: false
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Bootstrap and verify a checkout rerun on the hosted runner
+        run: /bin/bash tests/smoke_macos_runner.sh --hosted
