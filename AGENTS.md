@@ -16,15 +16,19 @@ The purpose of the `.dotfiles` repository is twofold:
 
 ## README.md
 
-The README.md file is meant primarily for human eyes to document how to install the repository in its current state.
-There is to be no documentation on how tests work, how to set up a development environment, or what the baseline for testing is.
+The README is for people deciding whether to use these dotfiles and installing them. Limit it to:
 
-The things that SHOULD be in the README are:
+- A high-level overview of the apps and plugins.
+- How to install the repository: prerequisites, commands, and user-facing options.
+- CI status badges.
 
-- A high level overview of the apps and plugins for the repository.
-- How to install the repository
-- Status badges for various CI jobs.
--
+Do not put implementation details in the README.
+Document what users need to run, not how the installer works.
+This includes keeping manifest formats, package selection logic, Stow folding and symlink layout, ignore rules, and internal rationale out of the README.
+An internal change alone is not a reason to edit the README.
+Keep maintainer notes in the relevant code, config, or dedicated documentation instead.
+
+Do not document test internals, development environment setup, or testing baselines in the README.
 
 ## Privacy
 

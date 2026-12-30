@@ -1,0 +1,14 @@
+# package  profile  folding  keep-real (optional comma-separated paths under HOME)
+fd         full     fold
+ghostty    full     fold
+git        full     fold
+jq         full     fold
+lf         full     fold
+nvim       both     fold
+p10k       full     fold
+pi         full     fold     .pi,.pi/agent
+rex        full     fold
+ripgrep    full     fold
+ssh        full     no-fold
+tmux       both     fold
+zsh        full     fold

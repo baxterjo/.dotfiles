@@ -91,7 +91,10 @@ The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
 ./install.sh --configs-only   # link all configs without installing packages (requires GNU Stow)
 ```
 
-Keep the checkout or archive in place: Stow links point into it.
+Keep the checkout or archive in place: Stow links point into it. The
+[Stow manifest](./stow/packages.list) selects which configs to link and which
+packages may link whole directories.
+
 If Stow reports conflicts, back up the reported paths and rerun.
 
 ## License / Credits

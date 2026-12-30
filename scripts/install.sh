@@ -404,7 +404,7 @@ main() {
   # Install and link only what the profile selects.
   setup_packages
   if [[ $profile == remote ]]; then
-    stow_configs "$repo/stow" tmux nvim
+    stow_configs "$repo/stow" remote
   else
     full_packages
     stow_configs "$repo/stow"

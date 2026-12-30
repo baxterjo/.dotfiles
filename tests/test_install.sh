@@ -26,7 +26,11 @@ homebrew=${homebrew//\/usr\/local/\"\$MOCK_ROOT\/local\"}
 homebrew=${homebrew//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
 printf '%s\n' "$homebrew" >"$fixture/scripts/homebrew.sh"
 export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
-mkdir -p "$fixture/stow"/{tmux,nvim,pi}
+mkdir -p "$fixture/stow"/{tmux,nvim,pi,ssh}
+printf '%s\n' 'nvim both fold' 'pi full fold .pi,.pi/agent' 'ssh full no-fold .ssh' 'tmux both fold' >"$fixture/stow/packages.list"
+for package in pi ssh; do
+  cp "stow/$package/.stow-local-ignore" "$fixture/stow/$package/"
+done
 
 # Intentionally put no host managers in PATH (even on Brew-equipped CI).
 for tool in dirname mktemp rm mkdir ln; do
@@ -186,7 +190,7 @@ not_called '|cask'
 not_called 'xcode-select|'
 not_called 'defaults|'
 not_called 'nvram|'
-count 'stow|' 2
+count 'stow|' 4
 
 # A missing formula fails at Brew, without a catalog probe or provider switch.
 MOCK_FORMULA_MISS=editor-brew reject install.sh
@@ -331,7 +335,7 @@ count 'apt-get|install|' 1
 before 'apt-cache|policy|tmux' 'apt-get|install|'
 called 'apt-get|install|-y|--no-install-recommends|git|ca-certificates|neovim|stow|tmux'
 [[ $(grep -cF 'stow|--' "$MOCK_LOG") == 2 &&
-   $(grep -cE '^stow\|.*\|--stow\|tmux\|nvim$' "$MOCK_LOG") == 2 ]] ||
+   $(grep -cE '^stow\|.*\|--stow\|nvim\|tmux$' "$MOCK_LOG") == 2 ]] ||
   fail 'remote linked groups other than tmux and nvim'
 not_called 'brew|'
 not_called 'rustup|'
@@ -388,7 +392,7 @@ ok install.sh --remote
 count 'pacman|-Qq' 1
 count 'pacman|-S|' 1
 before 'pacman|-Si|tmux' 'pacman|-S|--needed|--noconfirm|git|ca-certificates|neovim|stow|tmux'
-count '|--stow|tmux|nvim' 2
+count '|--stow|nvim|tmux' 2
 not_called 'brew|'
 not_called 'apt-'
 not_called 'rustup|'
@@ -424,9 +428,10 @@ output 'deb-linux requires apt'
 # Configs-only needs neither the installer runner nor its manifest or apt.
 rm "$fixture/scripts/install.sh" "$fixture/packages.list"
 ok install.sh --configs-only
-count 'stow|' 2
-count '|' 2 # Only the Stow preflight and apply calls.
-called '|--stow|nvim|pi|ssh|tmux'
+count 'stow|' 4
+count '|' 4 # A preflight and apply for each folding mode.
+count '|--stow|nvim|pi|tmux' 2
+count '|--no-folding|--stow|ssh' 2
 
 # Reject combinations instead of bootstrapping or linking a different profile.
 reject install.sh --configs-only --list
@@ -460,15 +465,43 @@ for attempt in 1 2; do
      $(<"$real_home/.pi/agent/sessions/test") == session && $(<"$real_home/init.lua.backup") == keep ]] || fail 'local state changed'
 done
 
-# Ensure Stow never links checkout copies of Pi state.
+# A fresh install folds Pi's resource directories, but never its state boundaries.
 . scripts/stow.sh
-mkdir -p "$fixture/stow/pi/.pi/agent/sessions" "$tmp/pi-home"
-printf 'dummy\n' >"$fixture/stow/pi/.pi/agent/auth.json"
-printf 'dummy\n' >"$fixture/stow/pi/.pi/agent/sessions/test"
-printf '{}\n' >"$fixture/stow/pi/.pi/agent/settings.json"
-HOME="$tmp/pi-home" stow_configs "$fixture/stow" pi >"$tmp/output" 2>&1 || fail 'Pi-only fixture failed'
-[[ -L $tmp/pi-home/.pi/agent/settings.json && ! -e $tmp/pi-home/.pi/agent/auth.json &&
-   ! -e $tmp/pi-home/.pi/agent/sessions ]] || fail 'Stow linked Pi local state'
+pi_agent="$fixture/stow/pi/.pi/agent"
+pi_home="$tmp/pi-home"
+mkdir -p "$pi_agent"/{sessions,extensions,prompts,skills,themes} "$pi_home"
+printf 'dummy\n' >"$pi_agent/auth.json"
+printf 'dummy\n' >"$pi_agent/sessions/test"
+printf 'dummy\n' >"$pi_agent/other-state.json"
+printf '{}\n' >"$pi_agent/settings.json"
+HOME="$pi_home" stow_configs "$fixture/stow" >"$tmp/output" 2>&1 || fail 'Fresh Pi fixture failed'
+[[ ! -L $pi_home/.pi && ! -L $pi_home/.pi/agent && -L $pi_home/.pi/agent/settings.json &&
+   ! -e $pi_home/.pi/agent/auth.json && ! -e $pi_home/.pi/agent/sessions &&
+   ! -e $pi_home/.pi/agent/other-state.json ]] || fail 'Stow linked Pi local state'
+for resource in extensions prompts skills themes; do
+  mkdir "$pi_agent/$resource/new"
+  [[ -L $pi_home/.pi/agent/$resource && -d $pi_home/.pi/agent/$resource/new ]] || fail "Pi $resource did not fold"
+done
+
+# An existing directory symlink must not let Stow write into the checkout.
+unsafe_home="$tmp/unsafe-home"
+mkdir -p "$unsafe_home/.pi"
+ln -s "$pi_agent" "$unsafe_home/.pi/agent"
+if HOME="$unsafe_home" stow_configs "$fixture/stow" >"$tmp/output" 2>&1; then
+  fail 'Accepted a symlink at a Pi state boundary'
+fi
+output 'Expected a real directory'
+
+# A conflict in the no-fold batch must also block links in the fold batch.
+late_home="$tmp/late-home"
+mkdir -p "$late_home/.ssh" "$fixture/stow/ssh/.ssh"
+: >"$fixture/stow/ssh/.ssh/config"
+: >"$late_home/.ssh/config"
+if HOME="$late_home" stow_configs "$fixture/stow" >"$tmp/output" 2>&1; then
+  fail 'Missed conflict in the no-fold batch'
+fi
+output '.ssh/config'
+[[ ! -e $late_home/.pi/agent/settings.json ]] || fail 'Applied fold batch before preflighting no-fold batch'
 
 # Skip leftover GnuPG state and link only SSH config.
 legacy="$fixture/stow/gnupg"
