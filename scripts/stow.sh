@@ -38,7 +38,8 @@ stow_configs() (
 
   # Isolate Stow's working directory and home from .stowrc.
   scratch=$(mktemp -d)
-  trap 'rmdir -- "$scratch"' EXIT
+  # Emulators such as Rosetta can populate the temporary HOME with caches.
+  trap 'rm -rf -- "${scratch:?}"' EXIT
   cd -- "$scratch"
   export HOME=$scratch
 

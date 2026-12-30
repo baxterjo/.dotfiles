@@ -24,7 +24,7 @@ export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
 mkdir -p "$fixture/stow"/{tmux,nvim,pi}
 
 # Intentionally put no host managers in PATH (even on Brew-equipped CI).
-for tool in dirname mktemp rmdir mkdir ln; do
+for tool in dirname mktemp rm mkdir ln; do
   ln -s "$(command -v "$tool")" "$tmp/bin/$tool"
 done
 ln -s "$BASH" "$tmp/bin/bash"
