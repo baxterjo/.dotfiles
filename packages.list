@@ -27,7 +27,6 @@ packages all full hyperfine brew-formula hyperfine # Benchmarking
 packages all full imagemagick brew-formula imagemagick
 packages all full isort brew-formula isort
 packages all full jq brew-formula jq
-# lf was not enabled in the previous inventory.
 packages all full llvm brew-formula llvm
 packages all full luarocks brew-formula luarocks
 packages macos full mas brew-formula mas # Mac App Store CLI
