@@ -23,7 +23,8 @@ Summary:
 
 Main apps:
 
-- Terminal: [Rex](https://www.superlogical.com/rex) OR [Ghostty](https://ghostty.org/) and [tmux](https://github.com/tmux/tmux)
+- Terminal: [Rex](https://www.superlogical.com/rex)
+  OR [Ghostty](https://ghostty.org/) and [tmux](https://github.com/tmux/tmux)
 - Shell: [zsh](https://www.zsh.org/)
 - Text Editor: [neovim](https://neovim.io/)
 - Browser: [Firefox](https://www.firefox.com/en-US/)
@@ -55,7 +56,7 @@ Review the installer, [packages](./packages.list), [configs](./stow),
 and [macOS defaults](./scripts/osx.sh) before running it.
 
 - **Full:** macOS or apt-based Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
-  Run as a regular user with sudo access. Debian 13 is the Linux CI baseline.
+  Run as a regular user with sudo access.
 - **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, Neovim,
   and CA certificates system-wide with apt. Links only tmux and Neovim configs in your home directory.
   Some plugins may require newer Neovim.
@@ -92,8 +93,6 @@ The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
 
 Keep the checkout or archive in place: Stow links point into it.
 If Stow reports conflicts, back up the reported paths and rerun.
-
-See [installer tests](./tests/README.md) for automated checks and smoke tests.
 
 ## License / Credits
 

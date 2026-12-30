@@ -16,5 +16,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install and verify twice on the hosted runner
-        run: /bin/bash tests/smoke_macos_hosted.sh
+      - name: Bootstrap and verify a checkout rerun on the hosted runner
+        run: /bin/bash tests/smoke_macos_runner.sh --hosted

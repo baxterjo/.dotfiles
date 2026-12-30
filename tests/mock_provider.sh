@@ -84,7 +84,13 @@ case $name in
           printf 'window-app\n'
         fi
         ;;
-      install) [[ ${MOCK_BREW_FAIL:-} != "$3" ]] || exit 2 ;;
+      install)
+        if [[ ${HOMEBREW_NO_ASK:-} != 1 ]]; then
+          printf '%s\n' 'Homebrew install did not disable confirmation' >&2
+          exit 2
+        fi
+        [[ ${MOCK_BREW_FAIL:-} != "$3" ]] || exit 2
+        ;;
       *) exit 3 ;;
     esac
     ;;

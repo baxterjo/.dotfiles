@@ -292,7 +292,9 @@ brew_try() {
     brew_refreshed=true formula_loaded=false cask_loaded=false
     brew_catalog_has "$kind" "$package" "$context" || return 1
   fi
-  run "$context" brew install "--$kind" "$package"
+
+  # Approve Homebrew's install plan without bypassing macOS or sudo prompts.
+  HOMEBREW_NO_ASK=1 run "$context" brew install "--$kind" "$package"
 }
 
 # Try the row's native provider; only a confirmed catalog miss allows fallback.

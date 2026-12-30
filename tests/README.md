@@ -36,8 +36,6 @@ for smoke_case in debian-full debian-remote macos-full; do
 done
 ```
 
-CI tests installation from a checkout, not standalone bootstrap.
-
 ### Debian 13 (Docker)
 
 From the repo root, with Docker and network access:
@@ -49,16 +47,19 @@ From the repo root, with Docker and network access:
 
 Run from a Git checkout. The container mounts a read-only snapshot of tracked
 installer files, including local edits but excluding untracked state.
-Each case installs twice and checks packages, Stow links, and an unrelated home file.
+Each case installs twice from a checkout and checks packages, Stow links, and an unrelated home file.
 Full also checks Rust in a fresh Zsh; remote checks the apt package set and that Brew and language toolchains stay absent.
 
-### macOS (hosted CI, full only)
+### macOS (hosted CI or local Tart VM)
 
-The `macos-15` runner reuses installed Homebrew and Command Line Tools.
-`tests/smoke_macos_hosted.sh` runs the real installer twice with a temporary home
-and verifies Homebrew and Rust packages, Stow links, preferences, and file preservation.
+Both environments run `tests/smoke_macos_runner.sh`: bootstrap from a local clone
+source, rerun the installer from the resulting checkout, and check Homebrew and
+Rust packages, Stow links, preferences, and file preservation after each run.
+Neither mode needs GitHub access for the clone.
 
-### macOS (local Tart VM)
+Hosted CI runs the suite in a temporary home on `macos-15`, reusing the runner's
+installed Homebrew and Command Line Tools. Locally, Tart boots a clean guest so
+the same suite also exercises the tools dialog and Homebrew installation.
 
 Use an Apple Silicon Mac running macOS 13 or later with Tart, Git, and at least
 100 GiB free. From the repo root:
@@ -74,19 +75,17 @@ or Homebrew. If you use an IPSW, create a local admin in Setup Assistant.
 
 Open Terminal in the guest and run the command printed by the host. Complete
 Apple's Command Line Tools dialog, press Enter, and choose `2` (HTTPS) when the
-launcher prompts. The guest clones a snapshot of tracked working-tree files;
-it does not contact GitHub or receive your host home or Git history.
+launcher prompts. The guest clones a snapshot of tracked working-tree files
+without access to your host home or Git history. If you just added a file, use
+`git add -N -- <path>` to include it in the snapshot.
 
-This test checks that fresh bootstrap completes. It does not verify reruns or
-package receipts. The runner deletes the VM and retains logs under
+The Tart launcher deletes the VM and retains logs under
 `~/Library/Caches/dotfiles-macos-smoke/`; use Ctrl-C in the host terminal to cancel.
 Downloaded OCI layers stay cached for reuse.
 
-### macOS (clean VM, manual)
+#### Optional manual checks
 
-Use a clean VM with GUI, network, and admin access. Record the OS version, architecture, and any failures or skipped checks.
-
-1. Run the README launcher without Command Line Tools or Brew. Verify the tools prompt, clone (HTTPS fallback if needed), and Brew install. Test a fresh archive install separately.
-2. Verify manifest packages, Rust tools in a fresh Zsh, Stow links, and an intact `~/.pi/agent`. Spot-check Finder and Dock defaults and the restart reminder.
-3. Rerun with Brew off `PATH`, then on `PATH`. Verify packages are reused and links and unrelated files are preserved. Test both Mac architectures if available.
-4. If testing optional SSH, use a disposable keychain. Verify registration and that a rerun preserves the key.
+In a clean VM, test the README command against GitHub, an extracted archive,
+Rust tools in a fresh interactive Zsh, or a Mac architecture not covered by the
+runners. For optional SSH enrollment, use a disposable keychain and confirm the
+key is registered and preserved on rerun.
