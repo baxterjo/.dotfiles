@@ -27,6 +27,24 @@ case $name in
   uname) printf '%s\n' "$MOCK_OS" ;;
   sudo) [[ ${MOCK_SUDO_FAIL:-} != 1 ]] || exit 2 ;;
 
+  # Only allow read-only queries and a missing-only install, never refreshes.
+  pacman)
+    case $1 in
+      -Qq)
+        [[ $# == 1 && ${MOCK_QUERY_FAIL:-} != 1 ]] || exit 2
+        printf '%s\n' "${MOCK_PACMAN_INSTALLED:-git-extra}"
+        ;;
+      -Si) [[ $# == 2 && $2 != "${MOCK_PACMAN_MISS:-}" ]] || exit 1 ;;
+      -S)
+        [[ $# -ge 4 && $2 == --needed && $3 == --noconfirm ]] || exit 3
+        shift 3
+        for package in "$@"; do [[ $package != -* ]] || exit 3; done
+        [[ ${MOCK_PACMAN_FAIL:-} != 1 ]] || exit 2
+        ;;
+      *) exit 3 ;;
+    esac
+    ;;
+
   # Test apt update, install, and package lookup failures independently.
   apt-get)
     if [[ ${*: -1} == update && ${MOCK_APT_UPDATE_FAIL:-} == 1 ]]; then

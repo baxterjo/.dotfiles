@@ -1,0 +1,27 @@
+name: Installer E2E (Arch remote)
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'installer-main' || 'installer-branch-approval' }}
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install and verify twice in Docker
+        run: ./tests/smoke_linux.sh arch-remote

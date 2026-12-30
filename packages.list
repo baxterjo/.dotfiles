@@ -4,6 +4,8 @@
 # runner sources the script with the selected platform as its first argument.
 # Bootstrap runs selected steps in row order, before ordinary packages.
 #
+# linux covers deb-linux and arch-linux. Use native for the host package
+# manager (apt or pacman); split rows by family only when the names differ.
 # Keep remote minimal. Select one provider per phase, key, platform, and profile.
 # Native packages run in row order; Cargo/npm and Rustup components are deferred.
 # Use canonical provider names, verify target availability, and explain mappings inline.
@@ -12,17 +14,19 @@
 # Preview: ./install.sh --list or ./install.sh --remote --list
 
 # Linux prerequisites, followed by Homebrew for full installs
-bootstrap linux full build-essential apt
-bootstrap linux full ca-certificates apt
-bootstrap linux full curl apt
-bootstrap linux full file apt
-bootstrap linux both git apt
-bootstrap linux full procps apt
+bootstrap deb-linux full build-tools native build-essential
+bootstrap arch-linux full build-tools native base-devel
+bootstrap linux full ca-certificates native
+bootstrap linux full curl native
+bootstrap linux full file native
+bootstrap linux both git native
+bootstrap deb-linux full process-tools native procps
+bootstrap arch-linux full process-tools native procps-ng
 bootstrap linux full homebrew custom
 bootstrap macos full homebrew custom
 
 # Networking and certificates
-packages linux remote ca-certificates apt # HTTPS for Neovim plugin bootstrap
+packages linux remote ca-certificates native # HTTPS for Neovim plugin bootstrap
 packages all full curl brew-formula
 packages all full nmap brew-formula
 packages macos full telnet brew-formula # Brew formula requires macOS
@@ -42,16 +46,16 @@ packages all full rustup brew-formula
 packages macos full git brew-formula
 packages all full ctags brew-formula
 packages all full neovim brew-formula
-packages linux remote neovim apt # Distro version may be too old for plugins
+packages linux remote neovim native # Distro version may be too old for plugins
 packages all full pi-coding-agent brew-formula
 packages all full stow brew-formula
-packages linux remote stow apt
+packages linux remote stow native
 
 # Shell, terminal, and file utilities
 packages linux full zsh brew-formula
 packages all full zinit brew-formula # Zsh plugin manager
 packages all full tmux brew-formula
-packages linux remote tmux apt
+packages linux remote tmux native
 packages all full bat brew-formula # Syntax-highlighted cat
 packages all full bottom brew-formula # System monitor
 packages all full eza brew-formula # File listing

@@ -8,6 +8,12 @@ manifest_error() {
   return 1
 }
 
+# Does selector $1 include target (or narrower selector) $2?
+manifest_matches() {
+  [[ $1 == all || $1 == "$2" ||
+     ( $1 == linux && ( $2 == deb-linux || $2 == arch-linux ) ) ]]
+}
+
 # Validate inventory rows and store them in parallel manifest arrays.
 # Args: $1 — path to the package manifest.
 manifest_load() {
@@ -56,7 +62,7 @@ manifest_load() {
 
     # Validate each selector before checking how they combine.
     case $platform in
-      macos|linux|all) ;;
+      macos|linux|deb-linux|arch-linux|all) ;;
       *)
         manifest_error "$file" "$number" 'unknown platform'
         return 1
@@ -70,7 +76,7 @@ manifest_load() {
         ;;
     esac
     case $provider in
-      apt|brew-formula|brew-cask|cargo|npm|rustup-component|custom) ;;
+      native|brew-formula|brew-cask|cargo|npm|rustup-component|custom) ;;
       *)
         manifest_error "$file" "$number" 'unknown provider'
         return 1
@@ -80,8 +86,8 @@ manifest_load() {
     # Limit each phase to the providers that the runner handles there.
     case $phase in
       bootstrap)
-        if [[ $provider != apt && $provider != custom ]]; then
-          manifest_error "$file" "$number" 'bootstrap requires apt or custom'
+        if [[ $provider != native && $provider != custom ]]; then
+          manifest_error "$file" "$number" 'bootstrap requires native or custom'
           return 1
         fi
         ;;
@@ -106,11 +112,11 @@ manifest_load() {
     esac
 
     # Enforce profile and platform boundaries before accepting package names.
-    if [[ $profile != full && ( $platform != linux || $provider != apt ) ]]; then
-      manifest_error "$file" "$number" 'remote requires linux apt'
+    if [[ $profile != full && $provider != native ]]; then
+      manifest_error "$file" "$number" 'remote requires Linux native packages'
       return 1
     fi
-    if [[ ( $provider == apt && $platform != linux ) || ( $provider == brew-cask && $platform != macos ) ]]; then
+    if [[ ( $provider == native && ( $platform == macos || $platform == all ) ) || ( $provider == brew-cask && $platform != macos ) ]]; then
       manifest_error "$file" "$number" 'provider does not support this platform selector'
       return 1
     fi
@@ -128,8 +134,8 @@ manifest_load() {
     # A package key must select exactly one row per phase on a target.
     for i in "${!manifest_line[@]}"; do
       if [[ $phase == "${manifest_phase[i]}" && $key == "${manifest_key[i]}" &&
-            ( $platform == "${manifest_platform[i]}" || $platform == all || ${manifest_platform[i]} == all ) &&
-            ( $profile == "${manifest_profile[i]}" || $profile == both || ${manifest_profile[i]} == both ) ]]; then
+            ( $profile == "${manifest_profile[i]}" || $profile == both || ${manifest_profile[i]} == both ) ]] &&
+         { manifest_matches "$platform" "${manifest_platform[i]}" || manifest_matches "${manifest_platform[i]}" "$platform"; }; then
         manifest_error "$file" "$number" "multiple rows for $phase/$key (overlaps line ${manifest_line[i]})"
         return 1
       fi

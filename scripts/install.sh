@@ -50,23 +50,56 @@ row_context() {
 # Args: $1 — manifest row index.
 matches() {
   local i=$1
-  [[ ( ${manifest_platform[i]} == all || ${manifest_platform[i]} == "$platform" ) &&
-     ( ${manifest_profile[i]} == both || ${manifest_profile[i]} == "$profile" ) ]]
+  manifest_matches "${manifest_platform[i]}" "$target" &&
+    [[ ${manifest_profile[i]} == both || ${manifest_profile[i]} == "$profile" ]]
+}
+
+# Prefer an exact distribution ID over a derivative's family hints.
+linux_target() {
+  local release=/etc/os-release ID='' ID_LIKE='' token family='' candidate
+  local -a parents
+  [[ -e $release ]] || release=/usr/lib/os-release
+  [[ -r $release ]] || fail 'Cannot identify Linux distribution: missing os-release'
+  # shellcheck source=/dev/null
+  . "$release"
+  case $ID in
+    debian|ubuntu) target=deb-linux; return ;;
+    arch) target=arch-linux; return ;;
+    '') fail 'Missing ID in os-release' ;;
+  esac
+  read -r -a parents <<<"$ID_LIKE"
+  for token in ${parents[@]+"${parents[@]}"}; do
+    case $token in
+      debian|ubuntu) candidate=deb-linux ;;
+      arch) candidate=arch-linux ;;
+      *) continue ;;
+    esac
+    [[ -z $family || $family == "$candidate" ]] || fail "Ambiguous Linux family: $ID_LIKE"
+    family=$candidate
+  done
+  [[ -n $family ]] || fail "Unsupported Linux distribution: $ID"
+  target=$family
 }
 
 # Detect the host platform and reject unsupported profile combinations.
 check_platform() {
   local kernel tool
+  local -a tools
   kernel=$(uname -s) || command_failed platform uname -s
   case $kernel in
     Darwin)
-      platform=macos
-      [[ $profile == full ]] || fail 'remote requires apt Linux; use full setup on macOS'
+      platform=macos target=macos backend=''
+      [[ $profile == full ]] || fail 'remote requires supported Linux; use full setup on macOS'
       ;;
     Linux)
       platform=linux
-      for tool in apt-get apt-cache dpkg-query; do
-        command -v "$tool" >/dev/null || fail "Linux setup requires apt ($tool not found)"
+      linux_target
+      case $target in
+        deb-linux) backend=apt; tools=(apt-get apt-cache dpkg-query) ;;
+        arch-linux) backend=pacman; tools=(pacman) ;;
+      esac
+      for tool in "${tools[@]}"; do
+        command -v "$tool" >/dev/null || fail "$target requires $backend ($tool not found)"
       done
       ;;
     *) fail "unsupported platform: $kernel" ;;
@@ -76,7 +109,7 @@ check_platform() {
 # Print matching inventory rows without running any package managers.
 list_rows() {
   local i
-  printf 'Profile: %s (%s)\n' "$profile" "$platform"
+  printf 'Profile: %s (%s%s)\n' "$profile" "$target" "${backend:+; native=$backend}"
   printf 'PHASE PLATFORM PROFILE KEY PROVIDER PACKAGE [ARGS]\n'
 
   for i in "${!manifest_line[@]}"; do
@@ -177,6 +210,29 @@ install_apt_rows() {
   fi
 }
 
+# Use the user's current sync databases. Never refresh or upgrade Arch here.
+# Args: $@ — applicable native row indexes.
+install_pacman_rows() {
+  local i installed package context
+  local advice='Check configured repositories and system updates before retrying'
+  local -a packages=() contexts=() cmd=(pacman)
+  (( $# )) || return 0
+  installed=$(pacman -Qq) || command_failed "$(row_context "$1"): $advice" pacman -Qq
+  for i in "$@"; do
+    package=${manifest_package[i]}
+    [[ $'\n'$installed$'\n' == *$'\n'"$package"$'\n'* ]] && continue
+    context=$(row_context "$i")
+    run "$context: $advice" pacman -Si "$package" >/dev/null
+    packages+=("$package")
+    contexts+=("$context")
+  done
+
+  if [[ -n ${packages[0]:-} ]]; then
+    (( EUID == 0 )) || cmd=(sudo pacman)
+    run "${contexts[*]}: $advice" "${cmd[@]}" -S --needed --noconfirm "${packages[@]}"
+  fi
+}
+
 # Run a trusted repo-local step in this shell so it can update PATH.
 # Args: $1 — absolute script path.
 run_custom() {
@@ -184,11 +240,20 @@ run_custom() {
   . "$1" "$platform"
 }
 
-# Run bootstrap for either profile. Remote package rows are also mandatory apt
-# installs, so keep them in the same batch when no custom step separates them.
+# Dispatch nonempty batches using the backend selected at startup.
+install_native_rows() {
+  (( $# )) || return 0
+  case $backend in
+    apt) install_apt_rows "$@" ;;
+    pacman) install_pacman_rows "$@" ;;
+    *) fail 'No native package manager selected' ;;
+  esac
+}
+
+# Batch remote packages with bootstrap unless a custom step separates them.
 setup_packages() {
   local phase i script
-  local -a phases=(bootstrap) steps=() apt_rows=()
+  local -a phases=(bootstrap) steps=() native_rows=()
   if [[ $profile == remote ]]; then
     phases+=(packages)
   fi
@@ -204,15 +269,15 @@ setup_packages() {
   done
 
   for i in ${steps[@]+"${steps[@]}"}; do
-    if [[ ${manifest_provider[i]} == apt ]]; then
-      apt_rows+=("$i")
+    if [[ ${manifest_provider[i]} == native ]]; then
+      native_rows+=("$i")
     else
-      install_apt_rows ${apt_rows[@]+"${apt_rows[@]}"}
-      apt_rows=()
+      install_native_rows ${native_rows[@]+"${native_rows[@]}"}
+      native_rows=()
       run_custom "$repo/scripts/${manifest_package[i]}.sh"
     fi
   done
-  install_apt_rows ${apt_rows[@]+"${apt_rows[@]}"}
+  install_native_rows ${native_rows[@]+"${native_rows[@]}"}
 }
 
 # Install the declared Homebrew package unless it is already installed.
@@ -274,7 +339,7 @@ full_packages() {
     matches "$i" && [[ ${manifest_phase[i]} == packages ]] || continue
     case ${manifest_provider[i]} in
       brew-*) install_brew "${manifest_provider[i]}" "${manifest_package[i]}" "$(row_context "$i")" ;;
-      apt) install_apt_rows "$i" ;;
+      native) install_native_rows "$i" ;;
       cargo|npm) deferred+=("$i") ;;
     esac
   done

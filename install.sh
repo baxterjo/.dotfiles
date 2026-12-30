@@ -27,7 +27,7 @@ prepare_clone_git() {
 
   # On macOS, Git may not be usable until the Command Line Tools are installed.
   if [[ $kernel == Darwin ]]; then
-    [[ $1 == full ]] || fail 'remote requires apt Linux; use full setup on macOS'
+    [[ $1 == full ]] || fail 'remote requires supported Linux; use full setup on macOS'
 
     if ! xcode-select -p >/dev/null 2>&1; then
       open_prompt_input ||

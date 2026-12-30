@@ -4,9 +4,9 @@ This guide explains how to run the installer checks and fixtures locally and in 
 
 ## CI
 
-Bash syntax, ShellCheck, and the Debian and macOS installer fixtures run automatically
+Bash syntax, ShellCheck, and the Debian, Arch Linux, and macOS installer fixtures run automatically
 when a PR is opened, updated, or reopened.
-Linux installer tests use Debian 13 containers.
+Linux installer tests use Debian 13 and Arch Linux containers.
 Maintainers can also run the fixtures from **Actions → Installer fixture tests → Run workflow**.
 
 ## Local checks
@@ -34,27 +34,34 @@ The `installer-branch-approval` environment must have a required reviewer;
 To rerun on demand, choose the case in GitHub Actions and select **Run workflow**.
 Each workflow must be on the default branch before it can be dispatched.
 The badges in the root README show runs on `main`.
-To dispatch all three cases on `main` with the GitHub CLI:
+To dispatch all five cases on `main` with the GitHub CLI:
 
 ```sh
-for smoke_case in debian-full debian-remote macos-full; do
+for smoke_case in debian-full debian-remote arch-full arch-remote macos-full; do
   gh workflow run "installer-e2e-$smoke_case.yml" --ref main
 done
 ```
 
-### Debian 13 (Docker)
+### Debian 13 and Arch Linux (Docker)
 
 From the repo root, with Docker and network access:
 
 ```sh
 ./tests/smoke_linux.sh debian-full
 ./tests/smoke_linux.sh debian-remote
+./tests/smoke_linux.sh arch-full
+./tests/smoke_linux.sh arch-remote
 ```
+
+`just smoke-linux <case>` runs the same checks. Arch uses `archlinux:base` for
+`linux/amd64` (requires emulation on ARM). On ARM Docker hosts, the disposable
+container disables pacman's x86 syscall filter because emulation cannot load it.
+Only container setup updates Arch before recording the baseline, not the installer.
 
 Run from a Git checkout. The container mounts a read-only snapshot of tracked
 installer files, including local edits but excluding untracked state.
 Each case installs twice from a checkout and checks packages, Stow links, and an unrelated home file.
-Full also checks Rust in a fresh Zsh; remote checks the apt package set and that Brew and language toolchains stay absent.
+Full also checks Rust in a fresh Zsh; remote checks the apt or pacman package set and that Brew and language toolchains stay absent.
 
 ### macOS (hosted CI or local Tart VM)
 
