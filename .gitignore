@@ -28,3 +28,4 @@ stow/gnupg/.gnupg/*
 !stow/gnupg/.gnupg/pinentry-shim
 
 plans/*
+.research/*
