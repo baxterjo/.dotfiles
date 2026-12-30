@@ -1,6 +1,8 @@
 name: Installer E2E (Debian full)
 
 on:
+  push:
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -8,6 +10,9 @@ permissions:
 
 jobs:
   smoke:
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'installer-main' || 'installer-branch-approval' }}
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

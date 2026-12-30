@@ -1,7 +1,8 @@
 name: Installer E2E (macOS full)
 
-# Real installs use live package repositories and run only on demand.
 on:
+  push:
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -10,6 +11,9 @@ permissions:
 jobs:
   macos:
     name: macOS smoke (full)
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'installer-main' || 'installer-branch-approval' }}
+      deployment: false
     runs-on: macos-15
     timeout-minutes: 60
     steps:

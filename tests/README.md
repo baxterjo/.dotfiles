@@ -24,8 +24,14 @@ bash tests/test_install.sh
 
 Real installs are opt-in. Use disposable environments, not your working account.
 
-Each **Installer E2E** workflow runs one case on demand.
-In GitHub Actions, choose the case and select **Run workflow**.
+Each **Installer E2E** workflow runs one case on branch pushes to this repository.
+Runs on `main` start automatically. Other branches wait for environment approval
+in GitHub Actions before any install steps run. This also applies to manual runs.
+The workflows use `deployment: false`, so approval does not create a deployment record.
+The `installer-branch-approval` environment must have a required reviewer;
+`installer-main` should have no approval requirement.
+
+To rerun on demand, choose the case in GitHub Actions and select **Run workflow**.
 Each workflow must be on the default branch before it can be dispatched.
 The badges in the root README show runs on `main`.
 To dispatch all three cases on `main` with the GitHub CLI:

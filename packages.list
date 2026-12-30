@@ -66,7 +66,6 @@ packages all full zoxide brew-formula
 
 # Formatters, linters, and schema tooling
 packages all full black brew-formula # Python formatter
-packages all full buf brew-formula
 packages all full isort brew-formula
 packages all full shellcheck brew-formula
 packages all full stylua brew-formula
@@ -81,12 +80,9 @@ packages macos full betterdisplay brew-cask # Display settings
 packages macos full docker brew-cask docker-desktop # Formerly docker
 packages macos full firefox brew-cask
 packages macos full font-meslo-lg-nerd-font brew-cask
-packages macos full google-chrome brew-cask
 packages macos full keycastr brew-cask
-packages macos full postman brew-cask
-packages macos full scroll-reverser brew-cask # Scroll directions
+packages macos full linearmouse brew-cask # Scroll directions
 packages macos full tidal brew-cask
-packages macos full wezterm brew-cask
 packages macos full wireshark brew-cask wireshark-app # Formerly wireshark
 
 # Cargo tools (installed after native packages)
