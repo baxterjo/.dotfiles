@@ -1,0 +1,31 @@
+name: Installer checks
+
+# Manual dispatch is the maintainer's approval to run this matrix.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GNU Stow on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y stow
+      - name: Install GNU Stow on macOS
+        if: runner.os == 'macOS'
+        run: brew install stow
+      - name: Manifest fixtures
+        run: /bin/bash tests/test_manifest.sh
+      - name: Bootstrap fixtures
+        run: /bin/bash tests/test_bootstrap.sh
+      - name: Installer fixtures
+        run: /bin/bash tests/test_install.sh

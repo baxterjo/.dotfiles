@@ -1,5 +1,12 @@
 # Installer tests
 
+## CI
+
+ShellCheck runs automatically when a PR is opened, updated, or reopened.
+The Ubuntu and macOS installer fixtures run only when a maintainer selects
+**Actions → Installer checks → Run workflow** and chooses the branch to test.
+GitHub enables manual dispatch once the workflow is on the default branch.
+
 ## Local checks
 
 From the repo root:
