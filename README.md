@@ -9,6 +9,7 @@
 [![shellcheck](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
 [![Debian full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml)
 [![Debian remote E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml)
+[![macOS full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 My dotfiles for setting up a development environment on **macOS** or **apt-based Linux**.

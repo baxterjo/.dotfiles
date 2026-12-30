@@ -26,10 +26,10 @@ Each **Installer E2E** workflow runs one case on demand.
 In GitHub Actions, choose the case and select **Run workflow**.
 Each workflow must be on the default branch before it can be dispatched.
 The badges in the root README show runs on `main`.
-To dispatch both Debian cases on `main` with the GitHub CLI:
+To dispatch all three cases on `main` with the GitHub CLI:
 
 ```sh
-for smoke_case in debian-full debian-remote; do
+for smoke_case in debian-full debian-remote macos-full; do
   gh workflow run "installer-e2e-$smoke_case.yml" --ref main
 done
 ```
@@ -50,7 +50,13 @@ installer files, including local edits but excluding untracked state.
 Each case installs twice and checks packages, Stow links, and an unrelated home file.
 Full also checks Rust in a fresh Zsh; remote checks the apt package set and that Brew and language toolchains stay absent.
 
-### macOS (manual, full only)
+### macOS (hosted CI, full only)
+
+The `macos-15` runner reuses installed Homebrew and Command Line Tools.
+`tests/smoke_macos_hosted.sh` runs the real installer twice with a temporary home
+and verifies Homebrew and Rust packages, Stow links, preferences, and file preservation.
+
+### macOS (clean VM, manual)
 
 Use a clean VM with GUI, network, and admin access. Record the OS version, architecture, and any failures or skipped checks.
 

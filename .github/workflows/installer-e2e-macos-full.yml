@@ -1,0 +1,20 @@
+name: Installer E2E (macOS full)
+
+# Real installs use live package repositories and run only on demand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS smoke (full)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install and verify twice on the hosted runner
+        run: /bin/bash tests/smoke_macos_hosted.sh
