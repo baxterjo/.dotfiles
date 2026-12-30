@@ -6,6 +6,8 @@ if [[ ${RUNNER_ENVIRONMENT:-} != github-hosted || $(uname -s) != Darwin ]]; then
   printf 'This smoke test requires a GitHub-hosted macOS runner.\n' >&2
   exit 2
 fi
+
+# Reuse the runner's installed Homebrew.
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 brew=$(command -v brew)
 printf 'Testing hosted macOS %s (%s)\n' "$(sw_vers -productVersion)" "$(uname -m)"
@@ -27,7 +29,10 @@ manifest_load "$repo/packages.list"
 
 # Print the failing condition before exiting the test.
 # Args: $* — diagnostic text.
-fail() { printf 'macOS smoke: %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf 'macOS smoke: %s\n' "$*" >&2
+  exit 1
+}
 
 # Check that a home symlink resolves to its source.
 # Args: $1 — Stow group; $2 — relative home path.
@@ -38,6 +43,8 @@ check_link() {
 # Verify full-profile Homebrew receipts and stable Rust packages.
 verify_packages() {
   local formulas casks rustup rustc cargo components i p
+
+  # Collect receipts once, then check the applicable manifest rows.
   formulas=$("$brew" list --formula -1)
   casks=$("$brew" list --cask -1)
   rustup=$(command -v rustup || printf '%s/bin/rustup' "$("$brew" --prefix rustup)")
@@ -61,6 +68,8 @@ for attempt in 1 2; do
   printf '\n== macOS full attempt %s ==\n' "$attempt"
   "$repo/install.sh" </dev/null
   verify_packages
+
+  # Check representative links and ensure local state stayed in place.
   check_link tmux .tmux.conf
   check_link nvim .config/nvim/init.lua
   check_link zsh .zshrc
@@ -68,7 +77,10 @@ for attempt in 1 2; do
   [[ ! -L $HOME/.pi/agent && ! -L $HOME/.ssh ]] || fail 'folded local-state directory'
   [[ ! -L $HOME/.pi/agent/auth.json && $(<"$HOME/.pi/agent/auth.json") == '{}' ]] || fail 'Pi auth changed'
   [[ $(<"$HOME/unrelated") == 'preserve me' ]] || fail 'unrelated file changed'
+
+  # Spot-check preferences that the full profile applies after Stow.
   [[ $(defaults read com.apple.finder ShowPathbar) == 1 ]] || fail 'Finder path bar preference missing'
   [[ $(defaults read com.apple.dock show-recents) == 0 ]] || fail 'Dock recents preference missing'
 done
+
 printf 'Smoke passed: macOS full, both attempts\n'

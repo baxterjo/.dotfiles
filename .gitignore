@@ -21,5 +21,8 @@ stow/pi/**/node_modules/
 stow/ssh/.ssh/*
 !stow/ssh/.ssh/config
 
+# Never track state left in the retired GnuPG group.
+/stow/gnupg/
+
 plans/*
 .research/*

@@ -6,15 +6,21 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 # Isolate manifest fixtures and remove them after testing.
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-# Print a failing assertion and exit the test.
-# Args: $@ — diagnostic words.
-fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+fail() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+
 # Require rejection with a path and line diagnostic.
 # Args: $1 — fixture path; $2 — expected line number.
 reject() {
-  if manifest_load "$1" 2>"$tmp/error"; then fail "accepted invalid fixture: $2"; fi
+  if manifest_load "$1" 2>"$tmp/error"; then
+    fail "accepted invalid fixture: $2"
+  fi
   grep -Fq "$1:$2:" "$tmp/error" || fail "missing file/line diagnostic: $2"
 }
+
 # Test unreadable input, line endings, and shorthand fields.
 reject "$tmp/missing" 1
 printf '# comment\r\n\t\r\npackages linux both git apt # inline\r\npackages linux full editor apt neovim\r\npackages all full audit cargo cargo-audit --features=fix,other-feature\r\npackages all full cargo-edit cargo --features=extra' >"$tmp/valid"
@@ -55,6 +61,7 @@ for row in \
   printf '# comment\n%s\n' "$row" >"$tmp/bad"
   reject "$tmp/bad" 2
 done
+
 # Distinguish duplicate providers from rows with disjoint selectors.
 printf '%s\n' 'packages all full same brew-formula' 'packages linux full same brew-formula git' >"$tmp/bad"
 reject "$tmp/bad" 2
@@ -65,19 +72,25 @@ manifest_load "$tmp/valid"
 
 # Check inventory boundaries for bootstrap, remote, and Rust.
 manifest_load packages.list
-remote=() bootstrap=() langs=() components=()
+remote=() bootstrap=() langs=()
 for i in "${!manifest_line[@]}"; do
   p=${manifest_package[i]}
-  if [[ ${manifest_profile[i]} != full ]]; then remote+=("$p"); fi
-  if [[ ${manifest_phase[i]} == bootstrap ]]; then bootstrap+=("$p"); fi
+  if [[ ${manifest_profile[i]} != full ]]; then
+    remote+=("$p")
+  fi
+  if [[ ${manifest_phase[i]} == bootstrap ]]; then
+    bootstrap+=("$p")
+  fi
   case ${manifest_provider[i]} in
     cargo|npm) langs+=("$p${manifest_option[i]:+ ${manifest_option[i]}}") ;;
-    rustup-component) components+=("$p") ;;
   esac
-  case $p in mas|telnet) [[ ${manifest_platform[i]} == macos ]] || fail "non-macOS $p" ;; esac
+  case $p in
+    mas|telnet) [[ ${manifest_platform[i]} == macos ]] || fail "non-macOS $p" ;;
+  esac
 done
-[[ ${remote[*]} == 'git neovim stow tmux' ]] || fail 'changed remote inventory'
+
+# Compare the collected sets with the inventory each profile promises.
+[[ ${remote[*]} == 'ca-certificates git neovim stow tmux' ]] || fail 'changed remote inventory'
 [[ ${bootstrap[*]} == 'build-essential ca-certificates curl file git procps' ]] || fail 'changed bootstrap inventory'
 [[ ${langs[*]} == 'cargo-audit --features=fix cargo-edit cargo-expand cargo-llvm-cov cargo-nextest cargo-update' ]] || fail 'changed language inventory'
-[[ ${components[*]} == 'rustfmt clippy' ]] || fail 'changed component inventory'
 printf 'Manifest fixtures and inventory passed\n'

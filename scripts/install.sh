@@ -9,28 +9,42 @@ repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 # shellcheck source=scripts/stow.sh
 . "$repo/scripts/stow.sh"
 
-# Print an installer error and exit.
-# Args: $@ — diagnostic words.
-fail() { printf 'dotfiles: %s\n' "$*" >&2; exit 1; }
+# Diagnostics shared by all package providers.
+
+fail() {
+  printf 'dotfiles: %s\n' "$*" >&2
+  exit 1
+}
 
 # Print the failing command with shell quoting and exit.
 # Args: $1 — operation context; $2... — command and arguments.
 command_failed() {
-  local context=$1; shift
-  { printf 'dotfiles: %s: command failed:' "$context"; printf ' %q' "$@"; printf '\n'; } >&2
+  local context=$1
+  shift
+
+  {
+    printf 'dotfiles: %s: command failed:' "$context"
+    printf ' %q' "$@"
+    printf '\n'
+  } >&2
   exit 1
 }
+
 # Run a command or exit with its operation context.
 # Args: $1 — operation context; $2... — command and arguments.
 run() {
-  local context=$1; shift
+  local context=$1
+  shift
   "$@" || command_failed "$context" "$@"
 }
+
 # Format a manifest row as a package diagnostic label.
 # Args: $1 — manifest row index.
 row_context() {
   printf '%s [%s/%s]' "${manifest_key[$1]}" "${manifest_provider[$1]}" "${manifest_package[$1]}"
 }
+
+# Manifest selection and inventory listing.
 
 # Test whether a row applies to the current platform and profile.
 # Args: $1 — manifest row index.
@@ -39,6 +53,7 @@ matches() {
   [[ ( ${manifest_platform[i]} == all || ${manifest_platform[i]} == "$platform" ) &&
      ( ${manifest_profile[i]} == both || ${manifest_profile[i]} == "$profile" ) ]]
 }
+
 # Print the selection tier for a package provider.
 # Args: $1 — provider token.
 priority() {
@@ -57,12 +72,14 @@ check_platform() {
   case $kernel in
     Darwin)
       platform=macos
-      [[ $profile == full ]] || fail 'remote requires apt Linux; use full setup on macOS' ;;
+      [[ $profile == full ]] || fail 'remote requires apt Linux; use full setup on macOS'
+      ;;
     Linux)
       platform=linux
       for tool in apt-get apt-cache dpkg-query; do
         command -v "$tool" >/dev/null || fail "Linux setup requires apt ($tool not found)"
-      done ;;
+      done
+      ;;
     *) fail "unsupported platform: $kernel" ;;
   esac
 }
@@ -72,14 +89,24 @@ list_rows() {
   local i rank
   printf 'Profile: %s (%s)\n' "$profile" "$platform"
   printf 'PRIORITY  PHASE PLATFORM PROFILE KEY PROVIDER PACKAGE [ARGS]\n'
+
   for i in "${!manifest_line[@]}"; do
     matches "$i" || continue
-    if [[ ${manifest_phase[i]} == bootstrap ]]; then rank=if-no-brew; else rank=$(priority "${manifest_provider[i]}"); fi
+
+    # Bootstrap prerequisites aren't part of ordinary provider selection.
+    if [[ ${manifest_phase[i]} == bootstrap ]]; then
+      rank=if-no-brew
+    else
+      rank=$(priority "${manifest_provider[i]}")
+    fi
+
     printf '%-10s%s %s %s %s %s %s%s\n' "$rank" "${manifest_phase[i]}" "${manifest_platform[i]}" \
       "${manifest_profile[i]}" "${manifest_key[i]}" "${manifest_provider[i]}" "${manifest_package[i]}" \
       "${manifest_option[i]:+ ${manifest_option[i]}}"
   done
 }
+
+# APT: resolve candidates and install required sets.
 
 # Track whether apt indexes were refreshed during installation.
 apt_updated=false
@@ -87,13 +114,16 @@ apt_updated=false
 # Run apt directly as root or through sudo otherwise.
 # Args: $1 — operation context; $2... — apt-get arguments.
 apt_run() {
-  local context=$1; shift
+  local context=$1
+  shift
+
   if (( EUID == 0 )); then
     run "$context" apt-get "$@"
   else
     run "$context" sudo apt-get "$@"
   fi
 }
+
 # Refresh apt indexes once, treating any repository error as fatal.
 # Args: $1 — operation context.
 apt_update() {
@@ -102,6 +132,7 @@ apt_update() {
     apt_updated=true
   fi
 }
+
 # Check whether an exact package is installed or held.
 # Args: $1 — package name; $2 — operation context.
 apt_installed() {
@@ -118,6 +149,7 @@ apt_installed() {
     return 1
   fi
 }
+
 # Test whether apt lists an installable candidate for a package.
 # Args: $1 — package name; $2 — operation context.
 apt_candidate() {
@@ -144,20 +176,28 @@ required_apt_set() {
     matches "$i" && [[ ${manifest_phase[i]} == "$phase" ]] || continue
     package=${manifest_package[i]}
     context=$(row_context "$i")
-    if ! apt_installed "$package" "$context"; then missing+=("$i"); fi
+    if ! apt_installed "$package" "$context"; then
+      missing+=("$i")
+    fi
   done
+
   # Resolve every missing package before changing the system.
   local -a packages=() contexts=()
   for i in ${missing[@]+"${missing[@]}"}; do
     package=${manifest_package[i]}
     context=$(row_context "$i")
     apt_candidate "$package" "$context" || fail "$context: no apt candidate in configured repositories"
-    packages+=("$package") contexts+=("$context")
+    packages+=("$package")
+    contexts+=("$context")
   done
+
+  # Install the whole set only after every candidate has been checked.
   if [[ -n ${packages[0]:-} ]]; then
     apt_run "${contexts[*]}" install -y --no-install-recommends "${packages[@]}"
   fi
 }
+
+# Homebrew: discover or install Brew, then check its package catalogs.
 
 # Locate Homebrew, load its environment, and verify it runs.
 load_brew() {
@@ -167,7 +207,8 @@ load_brew() {
       macos)
         for prefix in /opt/homebrew /usr/local; do
           [[ -x $prefix/bin/brew ]] && break
-        done ;;
+        done
+        ;;
       linux) prefix=/home/linuxbrew/.linuxbrew ;;
     esac
     [[ -x $prefix/bin/brew ]] || return 1
@@ -177,18 +218,23 @@ load_brew() {
   fi
   run 'Homebrew setup' brew --version >/dev/null
 }
+
 # Reuse Homebrew or install it with the required host prerequisites.
 setup_brew() {
   local installer url=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
   export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTO_UPDATE=1
-  if load_brew; then return; fi
-  (( EUID != 0 )) || fail 'Homebrew bootstrap requires a non-root user with sudo access'
+  if load_brew; then
+    return
+  fi
+
   # Authenticate sudo before invoking the noninteractive Homebrew installer.
+  (( EUID != 0 )) || fail 'Homebrew bootstrap requires a non-root user with sudo access'
   command -v sudo >/dev/null || fail 'Homebrew bootstrap requires sudo access'
   run 'Homebrew bootstrap requires sudo access' sudo -v
   if [[ $platform == linux ]]; then
     required_apt_set bootstrap
   fi
+
   # Let Homebrew install Command Line Tools on macOS.
   installer=$(curl -fsSL "$url") || command_failed 'Homebrew bootstrap' curl -fsSL "$url"
   NONINTERACTIVE=1 run 'Homebrew bootstrap' /bin/bash -c "$installer"
@@ -197,17 +243,17 @@ setup_brew() {
 
 # Match a complete output line rather than a substring.
 # Args: $1 — newline-delimited output; $2 — exact line to find.
-contains_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
-# Cache formula and cask catalogs for this run.
-formula_catalog='' cask_catalog='' formula_loaded=false cask_loaded=false
+contains_line() {
+  [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]
+}
 
-# Install a Homebrew package, returning 1 only for a catalog miss.
-# Args: $1 — provider token; $2 — package name; $3 — operation context.
-brew_try() {
-  local provider=$1 package=$2 context=$3 kind installed
-  case $provider in brew-formula) kind=formula ;; brew-cask) kind=cask ;; esac
-  installed=$(brew list "--$kind" -1) || command_failed "$context" brew list "--$kind" -1
-  if contains_line "$installed" "$package"; then return 0; fi
+# Cache formula and cask catalogs for this run.
+formula_catalog='' cask_catalog='' formula_loaded=false cask_loaded=false brew_refreshed=false
+
+# Load the requested catalog and check for an exact name.
+# Args: $1 — formula or cask; $2 — package name; $3 — operation context.
+brew_catalog_has() {
+  local kind=$1 package=$2 context=$3
   if [[ $kind == formula ]]; then
     if ! $formula_loaded; then
       formula_catalog=$(brew formulae) || command_failed "$context" brew formulae
@@ -221,6 +267,31 @@ brew_try() {
     fi
     contains_line "$cask_catalog" "$package" || return 1
   fi
+}
+
+# Install a Homebrew package, returning 1 only for a catalog miss.
+# Args: $1 — provider token; $2 — package name; $3 — operation context.
+brew_try() {
+  local provider=$1 package=$2 context=$3 kind installed
+  case $provider in
+    brew-formula) kind=formula ;;
+    brew-cask) kind=cask ;;
+  esac
+
+  installed=$(brew list "--$kind" -1) || command_failed "$context" brew list "--$kind" -1
+  if contains_line "$installed" "$package"; then
+    return 0
+  fi
+
+  # Refresh both catalogs once before trusting any miss.
+  if ! brew_catalog_has "$kind" "$package" "$context"; then
+    if $brew_refreshed; then
+      return 1
+    fi
+    run "$context (refresh catalog)" brew update
+    brew_refreshed=true formula_loaded=false cask_loaded=false
+    brew_catalog_has "$kind" "$package" "$context" || return 1
+  fi
   run "$context" brew install "--$kind" "$package"
 }
 
@@ -233,9 +304,12 @@ try_native() {
   case ${manifest_provider[i]} in
     brew-*) brew_try "${manifest_provider[i]}" "$package" "$context" ;;
     apt)
-      if apt_installed "$package" "$context"; then return 0; fi
+      if apt_installed "$package" "$context"; then
+        return 0
+      fi
       apt_candidate "$package" "$context" || return 1
-      apt_run "$context" install -y --no-install-recommends "$package" ;;
+      apt_run "$context" install -y --no-install-recommends "$package"
+      ;;
   esac
 }
 
@@ -243,13 +317,17 @@ try_native() {
 # Args: $1 — operation context.
 setup_rust() {
   local context=$1 prefix rustc
+
   # Locate Rustup in user, system, or Homebrew paths.
-  if [[ -d $HOME/.cargo/bin ]]; then export PATH="$HOME/.cargo/bin:$PATH"; fi
+  if [[ -d $HOME/.cargo/bin ]]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
   if ! command -v rustup >/dev/null && ! command -v rustup-init >/dev/null; then
     # Modern Brew rustup is keg-only; older releases may expose rustup-init.
     prefix=$(brew --prefix rustup) || command_failed "$context" brew --prefix rustup
     export PATH="$prefix/bin:$PATH"
   fi
+
   # Initialize older Rustup installations without modifying shell profiles.
   if ! command -v rustup >/dev/null && command -v rustup-init >/dev/null; then
     run "$context" rustup-init -y --no-modify-path --default-toolchain none
@@ -259,6 +337,7 @@ setup_rust() {
   if ! rustup run stable rustc --version >/dev/null 2>&1; then
     run "$context" rustup toolchain install stable --profile minimal --no-self-update
   fi
+
   # Brew's keg-only rustup may not provide the rustc/rustdoc proxies Cargo
   # expects on PATH. Use the selected toolchain's binaries, not system Rust.
   rustc=$(rustup which --toolchain stable rustc) || command_failed "$context" rustup which --toolchain stable rustc
@@ -269,14 +348,18 @@ setup_rust() {
 full_packages() {
   local i j key tier selected context stable_bin tried=''
   local -a seen=() deferred=()
+
   # Resolve each package key in its first appearance order.
   for i in "${!manifest_line[@]}"; do
     matches "$i" && [[ ${manifest_phase[i]} == packages ]] || continue
     key=${manifest_key[i]}
     # Skip processed keys; the array guard supports Bash 3.2 with nounset.
-    for j in ${seen[@]+"${seen[@]}"}; do [[ $j != "$key" ]] || continue 2; done
+    for j in ${seen[@]+"${seen[@]}"}; do
+      [[ $j != "$key" ]] || continue 2
+    done
     seen+=("$key")
     selected=false tried=''
+
     # Search tiers first, keeping manifest order within tiers.
     for tier in 1 2 3; do
       for j in "${!manifest_line[@]}"; do
@@ -303,23 +386,32 @@ full_packages() {
     matches "$i" && [[ ${manifest_phase[i]} == toolchain ]] || continue
     deferred+=("$i")
   done
+
   # Prepare stable Rust only if deferred work needs it.
   for i in ${deferred[@]+"${deferred[@]}"}; do
     case ${manifest_provider[i]} in
-      cargo|rustup-component) setup_rust "$(row_context "$i")"; break ;;
+      cargo|rustup-component)
+        setup_rust "$(row_context "$i")"
+        break
+        ;;
     esac
   done
+
   # Run deferred installers with their selected toolchain and options.
   for i in ${deferred[@]+"${deferred[@]}"}; do
     context=$(row_context "$i")
     case ${manifest_provider[i]} in
       cargo)
         local -a args=("${manifest_package[i]}")
-        if [[ -n ${manifest_option[i]} ]]; then args+=("${manifest_option[i]}"); fi
-        PATH="$stable_bin:$PATH" run "$context" rustup run stable cargo install "${args[@]}" ;;
+        if [[ -n ${manifest_option[i]} ]]; then
+          args+=("${manifest_option[i]}")
+        fi
+        PATH="$stable_bin:$PATH" run "$context" rustup run stable cargo install "${args[@]}"
+        ;;
       npm)
         command -v npm >/dev/null || fail "$context: npm not found; declare its runtime in packages"
-        run "$context" npm install --global "${manifest_package[i]}" ;;
+        run "$context" npm install --global "${manifest_package[i]}"
+        ;;
       rustup-component) run "$context" rustup component add --toolchain stable "${manifest_package[i]}" ;;
     esac
   done
@@ -328,12 +420,23 @@ full_packages() {
 # Validate the inventory, then list or install the selected profile.
 # Args: $1 — full or remote profile; $2 — optional --list flag.
 main() {
-  profile=$1; shift
-  case $profile in full|remote) ;; *) fail 'expected full or remote profile' ;; esac
-  if (( $# > 1 )) || [[ $# == 1 && $1 != --list ]]; then fail 'usage: installer [--list]'; fi
+  profile=$1
+  shift
+  case $profile in
+    full|remote) ;;
+    *) fail 'expected full or remote profile' ;;
+  esac
+  if (( $# > 1 )) || [[ $# == 1 && $1 != --list ]]; then
+    fail 'usage: installer [--list]'
+  fi
+
+  # Validate the inventory even when only listing candidates.
   check_platform
   manifest_load "$repo/packages.list"
-  if (( $# == 1 )); then list_rows; return; fi
+  if (( $# == 1 )); then
+    list_rows
+    return
+  fi
 
   # Install and link only what the profile selects.
   if [[ $profile == remote ]]; then
@@ -343,6 +446,8 @@ main() {
     setup_brew
     full_packages
     stow_configs "$repo/stow"
+
+    # Apply preferences only after packages and links are in place.
     if [[ $platform == macos ]]; then
       # shellcheck source=scripts/osx.sh
       . "$repo/scripts/osx.sh"

@@ -56,18 +56,25 @@ and [macOS defaults](./scripts/osx.sh) before running it.
 
 - **Full:** macOS or apt-based Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
   Run as a regular user with sudo access. Debian 13 is the Linux CI baseline.
-- **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, and
-  distro Neovim; links only tmux and Neovim configs. Some plugins may require newer Neovim.
+- **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, Neovim,
+  and CA certificates system-wide with apt. Links only tmux and Neovim configs in your home directory.
+  Some plugins may require newer Neovim.
 
 ### New machine
 
 Run from a terminal outside any checkout. Linux needs Bash, curl, and Git.
-Review the downloaded launcher before running it:
+Review the [bootstrap launcher](https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh), then run the command for your profile:
+
+**Full**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh -o install.sh
-bash install.sh               # full
-# bash install.sh --remote    # remote instead
+curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash -s -- --bootstrap
+```
+
+**Remote**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/baxterjo/.dotfiles/main/install.sh | bash -s -- --bootstrap --remote
 ```
 
 On a fresh Mac, finish the Command Line Tools dialog, then press Enter.
@@ -76,11 +83,11 @@ The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
 ### Existing checkout or archive
 
 ```sh
-./install.sh --list          # preview full package candidates without installing
-./install.sh                 # full
-./install.sh --remote --list # preview remote candidates
-./install.sh --remote        # remote
-./stow.sh                    # configs only (requires GNU Stow)
+./install.sh --list           # preview full package candidates without installing
+./install.sh                  # full
+./install.sh --remote --list  # preview remote candidates
+./install.sh --remote         # remote
+./install.sh --configs-only   # link all configs without installing packages (requires GNU Stow)
 ```
 
 Keep the checkout or archive in place: Stow links point into it.

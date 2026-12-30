@@ -5,9 +5,15 @@ set -euo pipefail
 case ${1:-} in
   debian-full) profile=full ;;
   debian-remote) profile=remote ;;
-  *) printf 'Usage: %s {debian-full|debian-remote}\n' "$0" >&2; exit 2 ;;
+  *)
+    printf 'Usage: %s {debian-full|debian-remote}\n' "$0" >&2
+    exit 2
+    ;;
 esac
-if (( $# != 1 )); then printf 'Select one smoke case\n' >&2; exit 2; fi
+if (( $# != 1 )); then
+  printf 'Select one smoke case\n' >&2
+  exit 2
+fi
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 
 # Copy tracked installer inputs without restoring locally deleted files.
@@ -17,7 +23,9 @@ snapshot=$(cd -P -- "$snapshot" && pwd -P)
 umask 022
 git -C "$repo" ls-files -z -- install.sh packages.list scripts/ stow/ |
   while IFS= read -r -d '' path; do
-    if [[ -e $repo/$path || -L $repo/$path ]]; then printf '%s\0' "$path"; fi
+    if [[ -e $repo/$path || -L $repo/$path ]]; then
+      printf '%s\0' "$path"
+    fi
   done |
   tar -C "$repo" -cf - --no-recursion --null -T - |
   tar -C "$snapshot" -xf -
@@ -29,6 +37,7 @@ set -euo pipefail
 . /etc/os-release
 printf 'Smoke: %s %s (%s)\n' "$PRETTY_NAME" "$(uname -m)" "$1"
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+
 # Provision a non-root test user with sudo access.
 apt-get -o APT::Update::Error-Mode=any update
 apt-get install -y --no-install-recommends sudo
@@ -48,6 +57,7 @@ printf 'preserve me\n' > unrelated
 installed_apt() {
   dpkg-query -W -f='${db:Status-Status} ${Package}\n' | awk '$1 == "installed" {print $2}' | sort -u
 }
+
 # Verify a home symlink points back into its Stow group.
 # Args: $1 — Stow group; $2 — relative home path.
 check_link() {
@@ -55,27 +65,44 @@ check_link() {
   test -L "$HOME/$path"
   test "$(readlink -f "$HOME/$path")" = "/dotfiles/stow/$group/$path"
 }
+
 # Check the remote package set and reject extra tools or links.
 verify_remote() {
   local p path
   installed_apt >actual-apt
   diff -u expected-apt actual-apt
-  for p in git stow tmux neovim; do
+  for p in ca-certificates git stow tmux neovim; do
     dpkg-query -W -f='${Status} ${Version}\n' "$p" | grep '^install ok installed '
   done
+  test -s /etc/ssl/certs/ca-certificates.crt
+
+  # Remote setup should leave Homebrew and language tools absent.
   test ! -e "$brew"
   for p in brew rustup cargo rustc npm node; do
-    if command -v "$p"; then printf 'Unexpected remote tool: %s\n' "$p" >&2; exit 1; fi
+    if command -v "$p"; then
+      printf 'Unexpected remote tool: %s\n' "$p" >&2
+      exit 1
+    fi
   done
+
+  # Only tmux and Neovim links should exist in the remote test home.
   while IFS= read -r path; do
-    case $path in .tmux.conf|.config/nvim/*) ;; *) printf 'Unexpected remote Stow link: %s\n' "$path" >&2; exit 1 ;; esac
+    case $path in
+      .tmux.conf|.config/nvim/*) ;;
+      *)
+        printf 'Unexpected remote Stow link: %s\n' "$path" >&2
+        exit 1
+        ;;
+    esac
   done < <(find "$HOME" -type l -printf '%P\n')
 }
+
 # Check full-profile Homebrew packages, Rust tools, and configuration links.
 verify_full() (
   local i p installed catalog rustup rustc cargo_packages components
   . /dotfiles/scripts/manifest.sh
   manifest_load /dotfiles/packages.list
+
   # Check installed Linux formulas against the current catalog.
   eval "$("$brew" shellenv bash)"
   installed=$(brew list --formula -1)
@@ -84,10 +111,17 @@ verify_full() (
     [[ ${manifest_phase[i]} == packages && ${manifest_provider[i]} == brew-formula &&
        ${manifest_platform[i]} != macos ]] || continue
     p=${manifest_package[i]}
-    grep -Fxq "$p" <<<"$catalog" || { printf 'Formula not in catalog: %s\n' "$p" >&2; return 1; }
-    grep -Fxq "$p" <<<"$installed" || { printf 'Formula not installed: %s\n' "$p" >&2; return 1; }
+    grep -Fxq "$p" <<<"$catalog" || {
+      printf 'Formula not in catalog: %s\n' "$p" >&2
+      return 1
+    }
+    grep -Fxq "$p" <<<"$installed" || {
+      printf 'Formula not installed: %s\n' "$p" >&2
+      return 1
+    }
   done
   test -z "$(brew list --cask -1)"
+
   # Check Cargo tools and Rustup components on stable.
   rustup=$(command -v rustup || printf '%s/bin/rustup' "$(brew --prefix rustup)")
   "$rustup" run stable rustc --version
@@ -104,6 +138,7 @@ verify_full() (
     p=${manifest_package[i]}
     grep -q "^$p-" <<<"$components"
   done
+
   # Verify representative links without folding Pi's agent directory.
   check_link fd .config/fd/ignore
   check_link ghostty .config/ghostty/config.ghostty
@@ -118,6 +153,7 @@ verify_full() (
   check_link zsh .zshrc
   test ! -L "$HOME/.pi/agent"
   test ! -L "$HOME/.ssh"
+
   # Exercise interactive Zsh startup with a terminal and clean PATH.
   env -i HOME="$HOME" USER="$USER" TERM=xterm PATH=/usr/bin:/bin \
     SMOKE_ZSH="$(command -v zsh)" SMOKE_CHECK='
@@ -134,11 +170,16 @@ verify_full() (
 set --
 if [[ $profile == remote ]]; then
   set -- --remote
+
   # Derive expected apt dependencies from the distro solver.
-  planned=$(apt-get --simulate install --no-install-recommends git stow tmux neovim)
+  planned=$(apt-get --simulate install --no-install-recommends ca-certificates git stow tmux neovim)
   # Merge the starting package set with simulated installs.
-  { installed_apt; awk '$1 == "Inst" {sub(/:.*/, "", $2); print $2}' <<<"$planned"; } | sort -u >expected-apt
+  {
+    installed_apt
+    awk '$1 == "Inst" {sub(/:.*/, "", $2); print $2}' <<<"$planned"
+  } | sort -u >expected-apt
 fi
+
 # Verify initial setup and rerun preserve unrelated files.
 for attempt in 1 2; do
   printf '\n== %s attempt %s ==\n' "$profile" "$attempt"

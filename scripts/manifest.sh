@@ -17,6 +17,7 @@ manifest_load() {
   local token='^[a-zA-Z0-9][a-zA-Z0-9_.+@-]*$'
   local features='^--features=[a-zA-Z0-9_][a-zA-Z0-9_+-]*(,[a-zA-Z0-9_][a-zA-Z0-9_+-]*)*$'
   local -a fields
+
   # Reset all output arrays before reading the manifest.
   manifest_phase=() manifest_platform=() manifest_profile=() manifest_key=()
   manifest_provider=() manifest_package=() manifest_option=() manifest_line=()
@@ -28,17 +29,23 @@ manifest_load() {
   while IFS= read -r line || [[ -n $line ]]; do
     number=$((number + 1))
     line=${line%$'\r'} # Accept CRLF input without changing token values.
+
     # Split fields on whitespace without expanding any globs.
     glob_disabled=$- # Remember whether the caller disabled globbing.
     set -f
     # shellcheck disable=SC2206
     fields=(${line%%#*}) # Strip the comment before word splitting.
-    if [[ $glob_disabled != *f* ]]; then set +f; fi # Restore the caller's glob setting.
+    if [[ $glob_disabled != *f* ]]; then
+      set +f # Restore the caller's glob setting.
+    fi
+
     # Bash 3.2 with nounset treats empty arrays as unset.
     [[ -n ${fields[0]:-} ]] || continue
     if [[ ${#fields[@]} -lt 5 || ${#fields[@]} -gt 7 ]]; then
-      manifest_error "$file" "$number" 'expected five fields, an optional package, and at most one Cargo option'; return 1
+      manifest_error "$file" "$number" 'expected five fields, an optional package, and at most one Cargo option'
+      return 1
     fi
+
     # Default omitted package names to the inventory key.
     phase=${fields[0]} platform=${fields[1]} profile=${fields[2]} key=${fields[3]}
     provider=${fields[4]} package=${fields[5]:-$key} option=${fields[6]:-}
@@ -46,37 +53,74 @@ manifest_load() {
     if [[ ${#fields[@]} -eq 6 && $package == --features=* ]]; then
       option=$package package=$key
     fi
-    # Validate selectors before checking permitted combinations and tokens.
-    case $platform in macos|linux|all) ;; *) manifest_error "$file" "$number" 'unknown platform'; return 1 ;; esac
-    case $profile in full|remote|both) ;; *) manifest_error "$file" "$number" 'unknown profile'; return 1 ;; esac
-    case $provider in apt|brew-formula|brew-cask|cargo|npm|rustup-component) ;;
-      *) manifest_error "$file" "$number" 'unknown provider'; return 1 ;; esac
+
+    # Validate each selector before checking how they combine.
+    case $platform in
+      macos|linux|all) ;;
+      *)
+        manifest_error "$file" "$number" 'unknown platform'
+        return 1
+        ;;
+    esac
+    case $profile in
+      full|remote|both) ;;
+      *)
+        manifest_error "$file" "$number" 'unknown profile'
+        return 1
+        ;;
+    esac
+    case $provider in
+      apt|brew-formula|brew-cask|cargo|npm|rustup-component) ;;
+      *)
+        manifest_error "$file" "$number" 'unknown provider'
+        return 1
+        ;;
+    esac
+
+    # Limit each phase to the providers that the runner handles there.
     case $phase in
       bootstrap)
         if [[ $platform != linux || $profile != full || $provider != apt ]]; then
-          manifest_error "$file" "$number" 'bootstrap requires linux full apt'; return 1
-        fi ;;
+          manifest_error "$file" "$number" 'bootstrap requires linux full apt'
+          return 1
+        fi
+        ;;
       packages)
         if [[ $provider == rustup-component ]]; then
-          manifest_error "$file" "$number" 'Rustup components belong in toolchain'; return 1
-        fi ;;
+          manifest_error "$file" "$number" 'Rustup components belong in toolchain'
+          return 1
+        fi
+        ;;
       toolchain)
         if [[ $provider != rustup-component ]]; then
-          manifest_error "$file" "$number" 'toolchain requires rustup-component'; return 1
-        fi ;;
-      *) manifest_error "$file" "$number" 'unknown phase'; return 1 ;;
+          manifest_error "$file" "$number" 'toolchain requires rustup-component'
+          return 1
+        fi
+        ;;
+      *)
+        manifest_error "$file" "$number" 'unknown phase'
+        return 1
+        ;;
     esac
+
+    # Enforce profile and platform boundaries before accepting package names.
     if [[ $profile != full && ( $phase != packages || $platform != linux || $provider != apt ) ]]; then
-      manifest_error "$file" "$number" 'remote requires a linux apt packages row'; return 1
+      manifest_error "$file" "$number" 'remote requires a linux apt packages row'
+      return 1
     fi
     if [[ ( $provider == apt && $platform != linux ) || ( $provider == brew-cask && $platform != macos ) ]]; then
-      manifest_error "$file" "$number" 'provider does not support this platform selector'; return 1
+      manifest_error "$file" "$number" 'provider does not support this platform selector'
+      return 1
     fi
+
+    # Only accept plain package tokens and the supported Cargo option.
     if [[ ! $key =~ $token || ! $package =~ $token ]]; then
-      manifest_error "$file" "$number" 'unsafe key or package token'; return 1
+      manifest_error "$file" "$number" 'unsafe key or package token'
+      return 1
     fi
     if [[ -n $option && ( $provider != cargo || ! $option =~ $features ) ]]; then
-      manifest_error "$file" "$number" 'only Cargo --features=name[,name...] is allowed'; return 1
+      manifest_error "$file" "$number" 'only Cargo --features=name[,name...] is allowed'
+      return 1
     fi
 
     # Reject duplicate providers wherever their selectors can overlap.
@@ -90,6 +134,7 @@ manifest_load() {
         return 1
       fi
     done
+
     # Store normalized values and their original line number.
     manifest_phase+=("$phase") manifest_platform+=("$platform") manifest_profile+=("$profile")
     manifest_key+=("$key") manifest_provider+=("$provider") manifest_package+=("$package")
