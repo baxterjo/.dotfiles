@@ -35,7 +35,7 @@ done
 ln -s "$BASH" "$tmp/bin/bash"
 cp tests/mock_provider.sh "$tmp/driver"
 chmod +x "$tmp/driver"
-for tool in uname apt-cache dpkg-query apt-get sudo curl brew rustup npm stow defaults nvram ssh-keygen ssh-add; do
+for tool in uname pacman apt-cache dpkg-query apt-get sudo curl brew rustup npm stow defaults nvram ssh-keygen ssh-add; do
   ln -s "$tmp/driver" "$tmp/bin/$tool"
 done
 
@@ -357,6 +357,64 @@ not_called 'apt-get|'
 MOCK_APT_INSTALL_FAIL=1 reject install.sh --remote
 output 'apt-get install -y --no-install-recommends git ca-certificates neovim stow tmux'
 not_called 'stow|--'
+# Compare the actual bootstrap command with each family's listed targets.
+for distro in debian arch; do
+  printf 'ID=%s\n' "$distro" >"$release"
+  ok install.sh --list
+  count '|' 1
+  targets=$(awk '$1 == "bootstrap" && $5 == "native" {print $6}' "$tmp/output" | paste -sd '|' -)
+  if [[ $distro == debian ]]; then
+    output 'Profile: full (deb-linux; native=apt)'
+    [[ $targets == 'build-essential|ca-certificates|curl|file|git|procps' ]] || fail 'Debian inventory'
+    MOCK_APT_INSTALLED='' ok install.sh
+    called "apt-get|install|-y|--no-install-recommends|$targets"
+    not_called 'pacman|'
+  else
+    output 'Profile: full (arch-linux; native=pacman)'
+    [[ $targets == 'base-devel|ca-certificates|curl|file|git|procps-ng' ]] || fail 'Arch inventory'
+    ok install.sh
+    before "pacman|-S|--needed|--noconfirm|$targets" 'brew|--version'
+    before 'brew|--version' '|cargo|install|'
+    not_called 'apt-'
+  fi
+done
+
+printf 'ID=derivative\nID_LIKE="other arch"\n' >"$release"
+ok install.sh --remote --list
+output 'Profile: remote (arch-linux; native=pacman)'
+count '|' 1
+[[ $(awk '$5 == "native" {print $6}' "$tmp/output" | paste -sd '|' -) == 'git|ca-certificates|neovim|stow|tmux' ]] || fail 'Arch remote inventory'
+ok install.sh --remote
+count 'pacman|-Qq' 1
+count 'pacman|-S|' 1
+before 'pacman|-Si|tmux' 'pacman|-S|--needed|--noconfirm|git|ca-certificates|neovim|stow|tmux'
+count '|--stow|tmux|nvim' 2
+not_called 'brew|'
+not_called 'apt-'
+not_called 'rustup|'
+MOCK_PACMAN_INSTALLED=git ok install.sh --remote
+not_called 'pacman|-Si|git'
+called 'pacman|-S|--needed|--noconfirm|ca-certificates|neovim|stow|tmux'
+MOCK_PACMAN_INSTALLED=$'git\nca-certificates\nneovim\nstow\ntmux' ok install.sh --remote
+not_called 'pacman|-S'
+count 'stow|' 2
+MOCK_QUERY_FAIL=1 reject install.sh --remote
+output 'command failed: pacman -Qq'
+not_called 'pacman|-S'
+MOCK_PACMAN_MISS=tmux reject install.sh --remote
+output 'tmux [native/tmux]'
+not_called 'pacman|-S|'
+not_called 'stow|--'
+MOCK_PACMAN_FAIL=1 reject install.sh --remote
+output 'pacman -S --needed --noconfirm'
+not_called 'stow|--'
+
+# An installed alternative must never override the distribution.
+rm "$tmp/bin/pacman"
+reject install.sh --remote
+output 'arch-linux requires pacman'
+ln -s "$tmp/driver" "$tmp/bin/pacman"
+printf 'ID=debian\nID_LIKE=arch\n' >"$release"
 rm "$tmp/bin/apt-get"
 reject install.sh --remote
 output 'deb-linux requires apt'
