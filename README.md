@@ -7,12 +7,14 @@
 ```
 
 [![shellcheck](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
+[![Arch full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-arch-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-arch-full.yml)
+[![Arch remote E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-arch-remote.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-arch-remote.yml)
 [![Debian full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml)
 [![Debian remote E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml)
 [![macOS full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-macos-full.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-My dotfiles for setting up a development environment on **macOS** or **apt-based Linux**.
+My dotfiles for setting up a development environment on **macOS**, **Debian-family Linux**, or **Arch Linux**.
 Summary:
 
 - Installs all the packages and apps I use
@@ -50,11 +52,14 @@ Check all [plugins](./stow/nvim/.config/nvim/lua/plugins).
 Review the installer, [packages](./packages.list), [configs](./stow),
 and [macOS defaults](./scripts/osx.sh) before running it.
 
-- **Full:** macOS or apt-based Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
-  Run as a regular user with sudo access.
-- **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, Neovim,
-  and CA certificates system-wide with apt. Links only tmux and Neovim configs in your home directory.
-  Some plugins may require newer Neovim.
+- **Full:** macOS, Debian-family Linux, or Arch Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
+  Run as a regular user with sudo access. Linux uses apt or pacman for prerequisites, then Homebrew for the shared tools.
+- **Remote (`--remote`):** Debian-family Linux or Arch Linux. Installs Git, GNU Stow, tmux, Neovim,
+  and CA certificates system-wide with apt or pacman (requires root or sudo for missing packages).
+  Links only tmux and Neovim configs in your home directory. Some plugins may require newer Neovim.
+
+**Arch Linux:** Enable `core` and `extra` and keep your system and pacman sync databases current
+before running either profile. The installer does not refresh databases or upgrade your system.
 
 ### New machine
 
