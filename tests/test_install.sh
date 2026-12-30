@@ -13,7 +13,12 @@ mkdir -p "$fixture/scripts" "$tmp/elsewhere" "$tmp/bin" "$tmp/home"
 cp install.sh "$fixture/"
 cp scripts/{manifest,stow,osx}.sh "$fixture/scripts/"
 
-cp scripts/install.sh "$fixture/scripts/"
+# Keep both release paths inside the fixture, including on Linux hosts.
+runner=$(<scripts/install.sh)
+runner=${runner//\/etc\/os-release/\"\$MOCK_ROOT\/os-release\"}
+runner=${runner//\/usr\/lib\/os-release/\"\$MOCK_ROOT\/fallback\"}
+printf '%s\n' "$runner" >"$fixture/scripts/install.sh"
+release=$tmp/os-release
 # Isolate the mocked Brew prefixes from the real host.
 homebrew=$(<scripts/homebrew.sh)
 homebrew=${homebrew//\/opt\/homebrew/\"\$MOCK_ROOT\/opt\"}
@@ -36,18 +41,18 @@ done
 
 # List some language tools before native packages to check deferred installs.
 printf '%s\n' \
-  'bootstrap linux full curl apt curl' \
+  'bootstrap linux full curl native curl' \
   'bootstrap linux full homebrew custom' \
   'bootstrap macos full homebrew custom' \
   'packages all full audit cargo cargo-audit --features=fix' \
   'packages all full editor brew-formula editor-brew' \
-  'packages linux full linux-tool apt linux-tool-apt' \
+  'packages linux full linux-tool native linux-tool-apt' \
   'packages all full native brew-formula native-brew' \
   'packages all full js npm dotfiles-npm' \
   'packages macos full window brew-cask window-app' \
   'toolchain all full clippy rustup-component clippy' \
-  'packages linux both tmux apt tmux' \
-  'packages linux remote neovim apt neovim' >"$fixture/packages.list"
+  'packages linux both tmux native tmux' \
+  'packages linux remote neovim native neovim' >"$fixture/packages.list"
 cp "$fixture/packages.list" "$tmp/full.list"
 cp packages.list "$tmp/remote.list"
 
@@ -117,7 +122,20 @@ reject() {
 
 # Check listing and validation without invoking package managers.
 export MOCK_OS=Linux
+reject install.sh --list
+output 'missing os-release'
+printf 'ID=ubuntu\n' >"$tmp/fallback"
 ok install.sh --list
+output 'deb-linux; native=apt'
+for invalid in 'ID=archish' 'ID_LIKE=arch' 'ID=other ID_LIKE=debianish' 'ID=other ID_LIKE="arch debian"'; do
+  printf '%s\n' "$invalid" >"$release"
+  reject install.sh --list
+  count '|' 1
+done
+printf 'ID=mint\nID_LIKE="ubuntu debian"\n' >"$release"
+ok install.sh --list
+output 'deb-linux; native=apt'
+printf 'ID=debian\n' >"$release"
 output 'bootstrap linux full homebrew custom homebrew'
 output 'editor-brew'
 not_called 'brew|'
@@ -201,7 +219,7 @@ MOCK_BREW_FAIL=editor-brew reject install.sh
 output 'command failed: brew install --formula editor-brew'
 not_called 'apt-get|install|'
 MOCK_APT_MISS=linux-tool-apt reject install.sh
-output 'linux-tool [apt/linux-tool-apt]: no apt candidate'
+output 'linux-tool [native/linux-tool-apt]: no apt candidate'
 not_called 'apt-get|install|'
 MOCK_APT_POLICY_FAIL=linux-tool-apt reject install.sh
 output 'command failed: apt-cache policy linux-tool-apt'
@@ -300,11 +318,12 @@ export MOCK_OS=Linux
 ln -s "$tmp/driver" "$tmp/bin/brew"
 cp "$tmp/remote.list" "$fixture/packages.list"
 ok install.sh --remote --list
-output 'ca-certificates apt ca-certificates'
-output 'git apt git'
-output 'neovim apt neovim'
-output 'tmux apt tmux'
-output 'stow apt stow'
+output 'Profile: remote (deb-linux; native=apt)'
+output 'ca-certificates native ca-certificates'
+output 'git native git'
+output 'neovim native neovim'
+output 'tmux native tmux'
+output 'stow native stow'
 count '|' 1
 ok install.sh --remote
 count '|update' 1
@@ -329,7 +348,7 @@ MOCK_APT_INSTALLED=git ok install.sh --remote
 called 'apt-get|install|-y|--no-install-recommends|ca-certificates|neovim|stow|tmux'
 not_called 'apt-cache|policy|git'
 MOCK_APT_MISS=tmux reject install.sh --remote
-output 'tmux [apt/tmux]: no apt candidate'
+output 'tmux [native/tmux]: no apt candidate'
 not_called 'apt-get|install|'
 not_called 'stow|--'
 MOCK_DPKG_FAIL=1 reject install.sh --remote
@@ -340,9 +359,9 @@ output 'apt-get install -y --no-install-recommends git ca-certificates neovim st
 not_called 'stow|--'
 rm "$tmp/bin/apt-get"
 reject install.sh --remote
-output 'Linux setup requires apt'
+output 'deb-linux requires apt'
 reject install.sh
-output 'Linux setup requires apt'
+output 'deb-linux requires apt'
 
 # Configs-only needs neither the installer runner nor its manifest or apt.
 rm "$fixture/scripts/install.sh" "$fixture/packages.list"
