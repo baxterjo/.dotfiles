@@ -1,18 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Select a disposable Linux image and installer profile.
+# Select the installer profile for a disposable Debian container.
 case ${1:-} in
-  ubuntu-full) image=ubuntu:24.04 profile=full ;;
-  ubuntu-remote) image=ubuntu:24.04 profile=remote ;;
-  debian-remote) image=debian:13 profile=remote ;;
-  *) printf 'Usage: %s {ubuntu-full|ubuntu-remote|debian-remote}\n' "$0" >&2; exit 2 ;;
+  debian-full) profile=full ;;
+  debian-remote) profile=remote ;;
+  *) printf 'Usage: %s {debian-full|debian-remote}\n' "$0" >&2; exit 2 ;;
 esac
 if (( $# != 1 )); then printf 'Select one smoke case\n' >&2; exit 2; fi
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 
-# Mount the checkout read-only for a real install.
-docker run --rm -i --mount "type=bind,source=$repo,target=/dotfiles,readonly" "$image" bash -se -- "$profile" <<'CONTAINER'
+# Copy tracked installer inputs without restoring locally deleted files.
+snapshot=$(mktemp -d)
+trap 'rm -rf -- "$snapshot"' EXIT
+snapshot=$(cd -P -- "$snapshot" && pwd -P)
+umask 022
+git -C "$repo" ls-files -z -- install.sh packages.list scripts/ stow/ |
+  while IFS= read -r -d '' path; do
+    if [[ -e $repo/$path || -L $repo/$path ]]; then printf '%s\0' "$path"; fi
+  done |
+  tar -C "$repo" -cf - --no-recursion --null -T - |
+  tar -C "$snapshot" -xf -
+chmod -R a+rX "$snapshot"
+
+# Mount the clean snapshot read-only for installation.
+docker run --rm -i --mount "type=bind,source=$snapshot,target=/dotfiles,readonly" debian:13 bash -se -- "$profile" <<'CONTAINER'
 set -euo pipefail
 . /etc/os-release
 printf 'Smoke: %s %s (%s)\n' "$PRETTY_NAME" "$(uname -m)" "$1"
@@ -96,7 +108,6 @@ verify_full() (
   check_link fd .config/fd/ignore
   check_link ghostty .config/ghostty/config.ghostty
   check_link git .config/git/ignore
-  check_link gnupg .gnupg/gpg-agent.conf
   check_link jq .jq
   check_link lf .config/lf/clean
   check_link p10k .p10k.zsh
@@ -107,16 +118,16 @@ verify_full() (
   check_link zsh .zshrc
   test ! -L "$HOME/.pi/agent"
   test ! -L "$HOME/.ssh"
-  # Let managed Zsh startup discover Rust without installer PATH.
+  # Exercise interactive Zsh startup with a terminal and clean PATH.
   env -i HOME="$HOME" USER="$USER" TERM=xterm PATH=/usr/bin:/bin \
-    "$(command -v zsh)" -ic '
+    SMOKE_ZSH="$(command -v zsh)" SMOKE_CHECK='
       for tool in rustup cargo rustc rustfmt; do
         if ! command -v "$tool" || ! "$tool" --version; then
           print -u2 "Fresh Zsh cannot run $tool"
           exit 1
         fi
       done
-    '
+    ' script -q -e -c 'exec "$SMOKE_ZSH" -ic "$SMOKE_CHECK"' /dev/null </dev/null
 )
 
 # Keep installer profile arguments identical across both attempts.

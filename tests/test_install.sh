@@ -9,15 +9,12 @@ fixture="$tmp/checkout with spaces"
 mkdir -p "$fixture/scripts" "$tmp/elsewhere" "$tmp/bin" "$tmp/home"
 cp install.sh dotfiles "$fixture/"
 cp scripts/{manifest,stow,osx}.sh "$fixture/scripts/"
-# Replace only absolute host paths in the fixture, so mocks never inspect or
-# write to real Brew prefixes or depend on the CI runner's os-release.
+# Isolate the mocked Brew prefixes from the real host.
 runner=$(<scripts/install.sh)
-runner=${runner//\/etc\/os-release/\"\$MOCK_ROOT\/os-release\"}
 runner=${runner//\/opt\/homebrew/\"\$MOCK_ROOT\/opt\"}
 runner=${runner//\/usr\/local/\"\$MOCK_ROOT\/local\"}
 runner=${runner//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
 printf '%s\n' "$runner" >"$fixture/scripts/install.sh"
-printf 'ID=ubuntu\nVERSION_ID="24.04"\n' >"$tmp/os-release"
 export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
 mkdir -p "$fixture/stow"/{tmux,nvim,pi}
 
@@ -252,13 +249,14 @@ count '|update' 1
 count 'apt-get|install|' 1
 before 'apt-cache|policy|tmux' 'apt-get|install|'
 called 'apt-get|install|-y|--no-install-recommends|git|neovim|stow|tmux'
-called '|--stow|tmux|nvim'
+[[ $(grep -cF 'stow|--' "$MOCK_LOG") == 2 &&
+   $(grep -cE '^stow\|.*\|--stow\|tmux\|nvim$' "$MOCK_LOG") == 2 ]] ||
+  fail 'remote linked groups other than tmux and nvim'
 not_called 'brew|'
 not_called 'rustup|'
 not_called 'npm|'
 not_called 'curl|'
 not_called 'defaults|'
-not_called '|pi'
 # Verify remote reruns, missing candidates, and apt failures.
 MOCK_APT_INSTALLED=all ok install.sh --remote
 not_called 'apt-get|'
@@ -313,4 +311,19 @@ printf '{}\n' >"$fixture/stow/pi/.pi/agent/settings.json"
 HOME="$tmp/pi-home" stow_configs "$fixture/stow" pi >"$tmp/output" 2>&1 || fail 'Pi-only fixture failed'
 [[ -L $tmp/pi-home/.pi/agent/settings.json && ! -e $tmp/pi-home/.pi/agent/auth.json &&
    ! -e $tmp/pi-home/.pi/agent/sessions ]] || fail 'Stow linked Pi local state'
+
+# Skip leftover GnuPG state and link only SSH config.
+legacy="$fixture/stow/gnupg"
+ssh="$fixture/stow/ssh/.ssh"
+keys_home="$tmp/keys-home"
+mkdir -p "$legacy/.gnupg" "$ssh" "$keys_home"
+touch "$legacy/.gnupg/gpg.conf" "$ssh/config" "$ssh/id_ed25519"
+chmod 000 "$legacy"
+if ! HOME="$keys_home" stow_configs "$fixture/stow" >"$tmp/output" 2>&1; then
+  chmod 700 "$legacy"
+  fail 'Stow could not skip the retired GnuPG group'
+fi
+chmod 700 "$legacy"
+[[ ! -e $keys_home/.gnupg && -L $keys_home/.ssh/config && ! -e $keys_home/.ssh/id_ed25519 ]] ||
+  fail 'Stow linked private state or missed SSH config'
 printf 'Mock installers and real Stow fixtures passed\n'

@@ -14,7 +14,5 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install ShellCheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
-      - name: Syntax and ShellCheck
+      - name: Bash syntax and ShellCheck
         run: /bin/bash tests/check_shell.sh

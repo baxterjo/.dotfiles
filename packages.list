@@ -32,7 +32,6 @@ packages all full fzf brew-formula
 packages all full git brew-formula
 packages linux both git apt
 packages all full git-delta brew-formula
-packages all full gpg brew-formula gnupg # Brew's gpg alias
 packages all full hyperfine brew-formula # Benchmarking
 packages all full imagemagick brew-formula
 packages all full isort brew-formula
@@ -45,9 +44,6 @@ packages linux remote neovim apt # Distro version may be too old for plugins
 packages all full nmap brew-formula
 packages all full openssl brew-formula openssl@4 # Brew's openssl alias
 packages all full pi-coding-agent brew-formula
-packages macos full pinentry brew-formula pinentry-mac
-packages linux full pinentry brew-formula
-packages linux full pinentry apt pinentry-curses
 packages all full pkg-config brew-formula pkgconf # Lets Cargo find Brew's OpenSSL when building cargo-update
 packages all full protobuf brew-formula
 packages all full python3 brew-formula python@3.15 # Brew's python3 alias

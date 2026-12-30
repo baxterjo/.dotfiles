@@ -17,10 +17,10 @@ reject() {
 }
 # Test unreadable input, line endings, and shorthand fields.
 reject "$tmp/missing" 1
-printf '# comment\r\n\t\r\npackages linux both git apt # inline\r\npackages linux full pinentry apt pinentry-curses\r\npackages all full audit cargo cargo-audit --features=fix,other-feature\r\npackages all full cargo-edit cargo --features=extra' >"$tmp/valid"
+printf '# comment\r\n\t\r\npackages linux both git apt # inline\r\npackages linux full editor apt neovim\r\npackages all full audit cargo cargo-audit --features=fix,other-feature\r\npackages all full cargo-edit cargo --features=extra' >"$tmp/valid"
 manifest_load "$tmp/valid"
 [[ ${manifest_line[*]} == '3 4 5 6' &&
-   ${manifest_package[*]} == 'git pinentry-curses cargo-audit cargo-edit' &&
+   ${manifest_package[*]} == 'git neovim cargo-audit cargo-edit' &&
    -z ${manifest_option[0]} && -z ${manifest_option[1]} &&
    ${manifest_option[2]} == --features=fix,other-feature &&
    ${manifest_option[3]} == --features=extra ]] || fail 'bad parsing'
@@ -74,7 +74,7 @@ for i in "${!manifest_line[@]}"; do
     cargo|npm) langs+=("$p${manifest_option[i]:+ ${manifest_option[i]}}") ;;
     rustup-component) components+=("$p") ;;
   esac
-  case $p in mas|pinentry-mac|telnet) [[ ${manifest_platform[i]} == macos ]] || fail "non-macOS $p" ;; esac
+  case $p in mas|telnet) [[ ${manifest_platform[i]} == macos ]] || fail "non-macOS $p" ;; esac
 done
 [[ ${remote[*]} == 'git neovim stow tmux' ]] || fail 'changed remote inventory'
 [[ ${bootstrap[*]} == 'build-essential ca-certificates curl file git procps' ]] || fail 'changed bootstrap inventory'

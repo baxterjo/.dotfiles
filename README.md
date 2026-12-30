@@ -7,9 +7,11 @@
 ```
 
 [![shellcheck](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml/badge.svg)](https://github.com/baxterjo/.dotfiles/actions/workflows/shell.yml)
+[![Debian full E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-full.yml)
+[![Debian remote E2E](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml/badge.svg?branch=main)](https://github.com/baxterjo/.dotfiles/actions/workflows/installer-e2e-debian-remote.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-My dotfiles to set up a dev environment in a **MacOS** or **Ubuntu** machine.
+My dotfiles for setting up a development environment on **macOS** or **apt-based Linux**.
 Summary:
 
 - Installs all the packages and apps I use
@@ -51,7 +53,8 @@ then declared apt, Cargo, or npm alternatives. Remote uses apt only.
 Review the installer, [packages](./packages.list), [configs](./stow),
 and [macOS defaults](./scripts/osx.sh) before running it.
 
-- **Full:** macOS or Ubuntu 24.04 LTS. Run as a regular user with sudo access.
+- **Full:** macOS or apt-based Linux with [Homebrew-compatible system requirements](https://docs.brew.sh/Homebrew-on-Linux).
+  Run as a regular user with sudo access. Debian 13 is the Linux CI baseline.
 - **Remote (`--remote`):** apt-based Linux. Installs Git, GNU Stow, tmux, and
   distro Neovim; links only tmux and Neovim configs. Some plugins may require newer Neovim.
 

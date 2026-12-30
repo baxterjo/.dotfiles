@@ -52,7 +52,7 @@ priority() {
 
 # Detect the host platform and reject unsupported profile combinations.
 check_platform() {
-  local kernel id='' version='' name value
+  local kernel tool
   kernel=$(uname -s) || command_failed platform uname -s
   case $kernel in
     Darwin)
@@ -60,18 +60,9 @@ check_platform() {
       [[ $profile == full ]] || fail 'remote requires apt Linux; use full setup on macOS' ;;
     Linux)
       platform=linux
-      local tool
       for tool in apt-get apt-cache dpkg-query; do
         command -v "$tool" >/dev/null || fail "Linux setup requires apt ($tool not found)"
-      done
-      # Limit the full Linux profile to Ubuntu 24.04.
-      if [[ $profile == full ]]; then
-        [[ -r /etc/os-release ]] || fail 'full Linux setup requires Ubuntu 24.04 LTS'
-        while IFS='=' read -r name value; do
-          case $name in ID) id=${value//\"/} ;; VERSION_ID) version=${value//\"/} ;; esac
-        done < /etc/os-release
-        [[ $id == ubuntu && $version == 24.04 ]] || fail 'full Linux setup requires Ubuntu 24.04 LTS'
-      fi ;;
+      done ;;
     *) fail "unsupported platform: $kernel" ;;
   esac
 }

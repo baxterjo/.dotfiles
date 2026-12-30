@@ -1,0 +1,44 @@
+name: Installer fixture tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    steps:
+      - name: Install fixture dependencies and create a non-root user
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends bsdutils ca-certificates git stow
+          useradd --create-home fixture
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Manifest fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_manifest.sh
+      - name: Bootstrap fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_bootstrap.sh
+      - name: Installer fixtures
+        run: runuser -u fixture -- /bin/bash tests/test_install.sh
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install GNU Stow
+        run: brew install stow
+      - name: Manifest fixtures
+        run: /bin/bash tests/test_manifest.sh
+      - name: Bootstrap fixtures
+        run: /bin/bash tests/test_bootstrap.sh
+      - name: Installer fixtures
+        run: /bin/bash tests/test_install.sh

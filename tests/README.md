@@ -2,10 +2,10 @@
 
 ## CI
 
-ShellCheck runs automatically when a PR is opened, updated, or reopened.
-The Ubuntu and macOS installer fixtures run only when a maintainer selects
-**Actions → Installer checks → Run workflow** and chooses the branch to test.
-GitHub enables manual dispatch once the workflow is on the default branch.
+Bash syntax, ShellCheck, and the Debian and macOS installer fixtures run automatically
+when a PR is opened, updated, or reopened.
+Linux installer tests use Debian 13 containers.
+Maintainers can also run the fixtures from **Actions → Installer fixture tests → Run workflow**.
 
 ## Local checks
 
@@ -22,17 +22,31 @@ bash tests/test_install.sh
 
 Real installs are opt-in. Use disposable environments, not your working account.
 
-### Linux (Docker)
+Each **Installer E2E** workflow runs one case on demand.
+In GitHub Actions, choose the case and select **Run workflow**.
+Each workflow must be on the default branch before it can be dispatched.
+The badges in the root README show runs on `main`.
+To dispatch both Debian cases on `main` with the GitHub CLI:
+
+```sh
+for smoke_case in debian-full debian-remote; do
+  gh workflow run "installer-e2e-$smoke_case.yml" --ref main
+done
+```
+
+CI tests installation from a checkout, not standalone bootstrap.
+
+### Debian 13 (Docker)
 
 From the repo root, with Docker and network access:
 
 ```sh
-./tests/smoke_linux.sh ubuntu-full
-./tests/smoke_linux.sh ubuntu-remote
+./tests/smoke_linux.sh debian-full
 ./tests/smoke_linux.sh debian-remote
 ```
 
-Use a checkout or archive without secrets: the container can read the mount.
+Run from a Git checkout. The container mounts a read-only snapshot of tracked
+installer files, including local edits but excluding untracked state.
 Each case installs twice and checks packages, Stow links, and an unrelated home file.
 Full also checks Rust in a fresh Zsh; remote checks the apt package set and that Brew and language toolchains stay absent.
 

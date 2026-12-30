@@ -12,7 +12,10 @@ stow_configs() (
     for group in "$dir"/*/; do
       [[ -d $group ]] || continue
       group=${group%/}
-      groups+=("${group##*/}")
+      group=${group##*/}
+      # Leave state in the retired GnuPG group untouched.
+      [[ $group == gnupg ]] && continue
+      groups+=("$group")
     done
   fi
   if [[ -z ${groups[0]:-} ]]; then printf 'No Stow groups in %s\n' "$dir" >&2; return 1; fi
@@ -25,9 +28,10 @@ stow_configs() (
   trap 'rmdir -- "$scratch"' EXIT
   cd -- "$scratch"
   export HOME=$scratch
-  # Simulate and apply the same set of links.
+  # Keep local credentials and runtime state out of Stow.
   local -a args=(--dir "$dir" --target "$target" --no-folding
-    --ignore='^\.pi/agent/(auth\.json|sessions)(/.*)?$')
+    --ignore='^\.pi/agent/(auth\.json|sessions)(/.*)?$'
+    --ignore='^\.ssh/(?!config\z)(?s:.+)')
   if ! stow --simulate "${args[@]}" --stow "${groups[@]}"; then
     printf 'Stow preflight failed. Move or back up the affected paths before retrying.\n' >&2
     return 1
