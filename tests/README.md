@@ -56,6 +56,30 @@ The `macos-15` runner reuses installed Homebrew and Command Line Tools.
 `tests/smoke_macos_hosted.sh` runs the real installer twice with a temporary home
 and verifies Homebrew and Rust packages, Stow links, preferences, and file preservation.
 
+### macOS (local Tart VM)
+
+Use an Apple Silicon Mac running macOS 13 or later with Tart, Git, and at least
+100 GiB free. From the repo root:
+
+```sh
+./tests/smoke_macos.sh                             # default Tahoe vanilla image
+./tests/smoke_macos.sh --ipsw /path/to/restore.ipsw  # Apple restore image
+```
+
+`just smoke-macos` is an optional shortcut. Use `--image` to select a trusted
+Tart OCI image with a local admin account, auto-login, and no Command Line Tools
+or Homebrew. If you use an IPSW, create a local admin in Setup Assistant.
+
+Open Terminal in the guest and run the command printed by the host. Complete
+Apple's Command Line Tools dialog, press Enter, and choose `2` (HTTPS) when the
+launcher prompts. The guest clones a snapshot of tracked working-tree files;
+it does not contact GitHub or receive your host home or Git history.
+
+This test checks that fresh bootstrap completes. It does not verify reruns or
+package receipts. The runner deletes the VM and retains logs under
+`~/Library/Caches/dotfiles-macos-smoke/`; use Ctrl-C in the host terminal to cancel.
+Downloaded OCI layers stay cached for reuse.
+
 ### macOS (clean VM, manual)
 
 Use a clean VM with GUI, network, and admin access. Record the OS version, architecture, and any failures or skipped checks.
