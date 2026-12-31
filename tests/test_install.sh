@@ -27,7 +27,7 @@ homebrew=${homebrew//\/home\/linuxbrew\/\.linuxbrew/\"\$MOCK_ROOT\/linuxbrew\"}
 printf '%s\n' "$homebrew" >"$fixture/scripts/homebrew.sh"
 export MOCK_ROOT=$tmp MOCK_LOG=$tmp/commands
 mkdir -p "$fixture/stow"/{tmux,nvim,pi,ssh}
-printf '%s\n' 'nvim both fold' 'pi full fold .pi,.pi/agent' 'ssh full no-fold .ssh' 'tmux both fold' >"$fixture/stow/packages.list"
+printf '%s\n' 'nvim both fold .config' 'pi full fold .pi,.pi/agent' 'ssh full no-fold .ssh' 'tmux both fold' >"$fixture/stow/packages.list"
 for package in pi ssh; do
   cp "stow/$package/.stow-local-ignore" "$fixture/stow/$package/"
 done
@@ -508,9 +508,44 @@ for attempt in 1 2; do
      $(<"$real_home/.pi/agent/sessions/test") == session && $(<"$real_home/init.lua.backup") == keep ]] || fail 'local state changed'
 done
 
-# A fresh install folds Pi's resource directories, but never its state boundaries.
 . scripts/log.sh
 . scripts/stow.sh
+
+# A fresh remote install leaves the shared config directory real.
+remote_home="$tmp/remote-home"
+mkdir "$remote_home"
+HOME="$remote_home" stow_configs "$root/stow" remote >"$tmp/output" 2>&1 || fail 'Fresh remote Stow failed'
+[[ -d $remote_home/.config && ! -L $remote_home/.config && -L $remote_home/.config/nvim ]] ||
+  fail 'Expected a real .config with a folded Neovim directory'
+
+# Configs-only must reject a legacy SSH fold before invoking Stow.
+legacy_ssh_home="$tmp/legacy-ssh-home"
+mkdir "$legacy_ssh_home"
+ln -s "$root/stow/ssh/.ssh" "$legacy_ssh_home/.ssh"
+if HOME="$legacy_ssh_home" "$root/install.sh" --configs-only >"$tmp/output" 2>&1; then
+  fail 'Accepted a folded .ssh directory'
+fi
+output "Expected a real directory at $legacy_ssh_home/.ssh"
+[[ -L $legacy_ssh_home/.ssh && ! -e $legacy_ssh_home/.tmux.conf ]] || fail 'Modified links after rejecting .ssh'
+
+# Conditional callers must stop on mktemp failure or empty output, even without errexit.
+for mktemp_status in 1 0; do
+  (
+    cd "$tmp/elsewhere"
+    mktemp() { return "$mktemp_status"; }
+    rm() { printf 'Unexpected cleanup\n'; }
+    stow() { printf 'Unexpected Stow invocation\n'; }
+    if HOME="$remote_home" stow_configs "$root/stow" remote >"$tmp/output" 2>&1; then
+      fail 'Accepted a missing scratch directory'
+    fi
+    output 'Could not create a temporary directory for Stow.'
+    if grep -Fq 'Unexpected ' "$tmp/output"; then
+      fail 'Continued after scratch directory setup failed'
+    fi
+  )
+done
+
+# A fresh install folds Pi's resource directories, but never its state boundaries.
 pi_agent="$fixture/stow/pi/.pi/agent"
 pi_home="$tmp/pi-home"
 mkdir -p "$pi_agent"/{sessions,extensions,prompts,skills,themes} "$pi_home"

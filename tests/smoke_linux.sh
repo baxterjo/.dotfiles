@@ -122,11 +122,15 @@ verify_remote() {
     fi
   done
 
-  # Only tmux and Neovim links should exist in the remote test home.
+  # Keep the shared config directory real; only link tmux and Neovim.
+  test -d "$HOME/.config" && test ! -L "$HOME/.config" || {
+    printf 'Expected a real ~/.config directory\n' >&2
+    return 1
+  }
   while IFS= read -r path; do
     case $path in
       .tmux.conf) check_link tmux "$path" ;;
-      .config|.config/nvim|.config/nvim/*) check_link nvim "$path" ;;
+      .config/nvim|.config/nvim/*) check_link nvim "$path" ;;
       *)
         printf 'Unexpected remote Stow link: %s\n' "$path" >&2
         exit 1

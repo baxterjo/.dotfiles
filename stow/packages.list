@@ -4,11 +4,11 @@ ghostty    full     fold
 git        full     fold
 jq         full     fold
 lf         full     fold
-nvim       both     fold
+nvim       both     fold     .config
 p10k       full     fold
 pi         full     fold     .pi,.pi/agent
 rex        full     fold
 ripgrep    full     fold
-ssh        full     no-fold
+ssh        full     no-fold  .ssh
 tmux       both     fold
 zsh        full     fold

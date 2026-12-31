@@ -68,7 +68,10 @@ stow_configs() (
   done
 
   # Isolate Stow's working directory and home from .stowrc.
-  scratch=$(mktemp -d)
+  if ! scratch=$(mktemp -d) || [[ -z $scratch ]]; then
+    log error 'Could not create a temporary directory for Stow.'
+    return 1
+  fi
   # mktemp can return a relative path when TMPDIR is relative.
   [[ $scratch == /* ]] || scratch=$PWD/$scratch
   # Emulators such as Rosetta can populate the temporary HOME with caches.
