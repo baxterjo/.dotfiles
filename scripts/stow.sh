@@ -7,7 +7,7 @@ stow_keep_real() {
   for component in "$@"; do
     path+=/$component
     if [[ -L $path || ( -e $path && ! -d $path ) ]]; then
-      printf 'Expected a real directory at %s. Move or back up the affected path before retrying.\n' "$path" >&2
+      log error "Expected a real directory at $path. Move or back up the affected path before retrying."
       return 1
     fi
     [[ -d $path ]] || mkdir -m 700 -- "$path" || return 1
@@ -23,7 +23,7 @@ stow_configs() (
   local relative="($segment)(/($segment))*"
   local -a folded=() unfurled=() keep_real=() components
   [[ $profile == full || $profile == remote ]] || {
-    printf 'Invalid Stow profile: %s\n' "$profile" >&2
+    log error "Invalid Stow profile: $profile"
     return 1
   }
 
@@ -32,12 +32,12 @@ stow_configs() (
     [[ -z $group || $group == \#* ]] && continue
     if [[ ! $group =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ || ! -d $dir/$group || $seen == *" $group "* ||
           ( $scope != full && $scope != both ) || ( $folding != fold && $folding != no-fold ) || -n $extra ]]; then
-      printf 'Invalid Stow manifest row: %s/packages.list:%s\n' "$dir" "$line" >&2
+      log error "Invalid Stow manifest row: $dir/packages.list:$line"
       return 1
     fi
     seen+="$group "
     if [[ -n $paths && ! $paths =~ ^$relative(,$relative)*$ ]]; then
-      printf 'Invalid keep-real paths: %s/packages.list:%s\n' "$dir" "$line" >&2
+      log error "Invalid keep-real paths: $dir/packages.list:$line"
       return 1
     fi
     [[ $profile == full || $scope == both ]] || continue
@@ -53,11 +53,11 @@ stow_configs() (
   done < "$dir/packages.list"
 
   if [[ -z ${folded[0]:-}${unfurled[0]:-} ]]; then
-    printf 'No Stow packages selected in %s/packages.list\n' "$dir" >&2
+    log error "No Stow packages selected in $dir/packages.list"
     return 1
   fi
   command -v stow >/dev/null || {
-    printf 'GNU Stow is required\n' >&2
+    log error 'GNU Stow is required'
     return 1
   }
 
@@ -79,6 +79,11 @@ stow_configs() (
   # Preflight both folding modes before applying either.
   local -a args
   for action in simulate apply; do
+    if [[ $action == simulate ]]; then
+      log info 'Stow: checking for conflicts (simulation only)...'
+    else
+      log info 'Stow: linking configs...'
+    fi
     for mode in fold no-fold; do
       args=(--dir "$dir" --target "$target")
       [[ $action != simulate ]] || args=(--simulate "${args[@]}")
@@ -90,9 +95,10 @@ stow_configs() (
         args+=(--no-folding --stow "${unfurled[@]}")
       fi
       if ! stow "${args[@]}"; then
-        printf 'Stow %s failed. Move or back up the affected paths before retrying.\n' "$action" >&2
+        log error "Stow $action failed. Move or back up the affected paths before retrying."
         return 1
       fi
     done
   done
+  log success 'Stow: configs linked successfully.'
 )

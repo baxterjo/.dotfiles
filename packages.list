@@ -2,7 +2,8 @@
 # Package-name is optional and defaults to the key. For a custom bootstrap
 # step, it names a trusted script in scripts/ without the .sh suffix. The
 # runner sources the script with the selected platform as its first argument.
-# Bootstrap runs selected steps in row order, before ordinary packages.
+# Bootstrap runs in row order to prepare providers and install Stow before
+# configs are linked and ordinary packages are installed.
 #
 # linux covers deb-linux and arch-linux. Use native for the host package
 # manager (apt or pacman); split rows by family only when the names differ.
@@ -13,17 +14,19 @@
 # Validate: bash tests/test_manifest.sh
 # Preview: ./install.sh --list or ./install.sh --remote --list
 
-# Linux prerequisites, followed by Homebrew for full installs
+# Native Linux prerequisites and macOS Homebrew setup
 bootstrap deb-linux full build-tools native build-essential
 bootstrap arch-linux full build-tools native base-devel
 bootstrap linux full ca-certificates native
 bootstrap linux full curl native
 bootstrap linux full file native
 bootstrap linux both git native
+bootstrap linux both stow native
 bootstrap deb-linux full process-tools native procps
 bootstrap arch-linux full process-tools native procps-ng
 bootstrap linux full homebrew custom
 bootstrap macos full homebrew custom
+bootstrap macos full stow brew-formula
 
 # Networking and certificates
 packages linux remote ca-certificates native # HTTPS for Neovim plugin bootstrap
@@ -48,8 +51,6 @@ packages all full ctags brew-formula
 packages all full neovim brew-formula
 packages linux remote neovim native # Distro version may be too old for plugins
 packages all full pi-coding-agent brew-formula
-packages all full stow brew-formula
-packages linux remote stow native
 
 # Shell, terminal, and file utilities
 packages linux full zsh brew-formula

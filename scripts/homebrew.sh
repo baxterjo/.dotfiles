@@ -29,9 +29,11 @@ setup_brew() {
   local installer url=https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
   export HOMEBREW_NO_INSTALL_CLEANUP=1
   if load_brew "$1"; then
+    log debug 'Using existing Homebrew installation.'
     return
   fi
 
+  log info 'Setting up Homebrew...'
   # Authenticate sudo before invoking the noninteractive Homebrew installer.
   (( EUID != 0 )) || fail 'Homebrew bootstrap requires a non-root user with sudo access'
   command -v sudo >/dev/null || fail 'Homebrew bootstrap requires sudo access'
@@ -41,6 +43,7 @@ setup_brew() {
   installer=$(curl -fsSL "$url") || command_failed 'Homebrew bootstrap' curl -fsSL "$url"
   NONINTERACTIVE=1 run 'Homebrew bootstrap' /bin/bash -c "$installer"
   load_brew "$1" || fail 'Homebrew bootstrap finished but brew was not found'
+  log success 'Homebrew is ready.'
 }
 
 setup_brew "$1"

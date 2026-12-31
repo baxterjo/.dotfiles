@@ -11,7 +11,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 fixture="$tmp/checkout with spaces"
 mkdir -p "$fixture/scripts" "$tmp/elsewhere" "$tmp/bin" "$tmp/home"
 cp install.sh "$fixture/"
-cp scripts/{manifest,stow,osx}.sh "$fixture/scripts/"
+cp scripts/{log,manifest,stow,osx}.sh "$fixture/scripts/"
 
 # Keep both release paths inside the fixture, including on Linux hosts.
 runner=$(<scripts/install.sh)
@@ -48,6 +48,7 @@ printf '%s\n' \
   'bootstrap linux full curl native curl' \
   'bootstrap linux full homebrew custom' \
   'bootstrap macos full homebrew custom' \
+  'bootstrap macos full stow brew-formula' \
   'packages all full audit cargo cargo-audit --features=fix' \
   'packages all full editor brew-formula editor-brew' \
   'packages linux full linux-tool native linux-tool-apt' \
@@ -151,7 +152,7 @@ reject install.sh --list extra
 [[ ! -s $MOCK_LOG ]] || fail 'extra arguments ran commands'
 printf '%s\n' 'packages macos remote sneaky brew-formula sneaky' >>"$fixture/packages.list"
 reject install.sh
-output 'packages.list:13:'
+output 'packages.list:14:'
 count '|' 1 # uname only; even the unselected invalid row blocks Brew.
 cp "$tmp/full.list" "$fixture/packages.list"
 
@@ -171,13 +172,22 @@ grep -v '^bootstrap linux full homebrew custom' "$tmp/full.list" >"$fixture/pack
 printf '%s\n' 'bootstrap linux full check-step custom check' >>"$fixture/packages.list"
 ok install.sh
 before 'apt-get|install|-y|--no-install-recommends|curl' 'custom-step|ran'
-before 'custom-step|ran' 'brew|install|'
+before 'custom-step|ran' 'stow|--simulate|'
+before 'stow|--dir|' 'brew|install|--formula|editor-brew'
 cp "$tmp/full.list" "$fixture/packages.list"
 
 # Reuse installed bootstrap prerequisites for regular full-profile scenarios.
 export MOCK_APT_INSTALLED=curl
-# Verify native installs precede deferred language tools on Linux.
-ok install.sh
+# Verify progress and that native installs precede deferred language tools on Linux.
+DOTFILES_DEBUG=1 ok install.sh
+output 'dotfiles [INFO] Preparing installation prerequisites...'
+output 'dotfiles [DEBUG] Running bootstrap step: homebrew.sh'
+output 'dotfiles [SUCCESS] Stow: configs linked successfully.'
+output 'dotfiles [INFO] Installing applications and tools...'
+output 'dotfiles [SUCCESS] full installation complete.'
+if grep -Fq $'\033' "$tmp/output"; then
+  fail 'Installer output used terminal colors when redirected'
+fi
 called 'brew|install|--formula|editor-brew'
 called 'apt-get|install|-y|--no-install-recommends|linux-tool-apt'
 count 'apt-get|-o|APT::Update::Error-Mode=any|update' 1
@@ -200,7 +210,7 @@ not_called 'brew|update'
 not_called 'brew|formulae'
 not_called 'apt-get|install|'
 not_called '|cargo|install|'
-not_called 'stow|--'
+before 'stow|--dir|' 'brew|install|--formula|editor-brew'
 
 # Stable Rust setup stays deferred until native installs finish.
 MOCK_STABLE_MISSING=1 ok install.sh
@@ -227,14 +237,20 @@ output 'linux-tool [native/linux-tool-apt]: no apt candidate'
 not_called 'apt-get|install|'
 MOCK_APT_POLICY_FAIL=linux-tool-apt reject install.sh
 output 'command failed: apt-cache policy linux-tool-apt'
-not_called 'stow|--'
+before 'stow|--dir|' 'apt-cache|policy|linux-tool-apt'
 MOCK_APT_UPDATE_FAIL=1 reject install.sh
 output 'command failed:'
 not_called '|policy|'
-not_called 'stow|--'
+before 'stow|--dir|' 'apt-get|-o|APT::Update::Error-Mode=any|update'
 MOCK_STOW_FAIL=1 reject install.sh
+output 'dotfiles [ERROR] Stow simulate failed.'
 output 'Move or back up'
+if grep -Fq 'installation complete.' "$tmp/output"; then
+  fail 'Installer reported success after a Stow failure'
+fi
 count 'stow|' 1
+not_called 'brew|install|'
+not_called 'apt-get|'
 
 # Check macOS casks, defaults, and remote profile rejection.
 export MOCK_OS=Darwin
@@ -247,13 +263,19 @@ called 'brew|install|--cask|window-app'
 not_called 'apt-get|'
 not_called 'curl|'
 called 'defaults|write'
-before 'stow|' 'defaults|write'
+before 'brew|--version' 'brew|install|--formula|stow'
+before 'brew|install|--formula|stow' 'stow|--simulate|'
+before 'stow|--dir|' 'brew|install|--cask|window-app'
+before 'stow|--dir|' 'defaults|write'
 output 'restart when convenient'
 not_called 'shutdown'
 not_called 'ssh-keygen|'
 
 MOCK_STOW_FAIL=1 reject install.sh
+not_called 'brew|install|--cask|'
 not_called 'defaults|'
+MOCK_BREW_FAIL=stow reject install.sh
+not_called 'stow|--'
 reject install.sh --remote
 output 'use full setup on macOS'
 not_called 'brew|'
@@ -267,8 +289,8 @@ ln -s "$folded_ssh" "$ssh_home/.ssh"
 # Run only the optional SSH setup with mocks and terminal stdin.
 run_ssh_fixture() (
   : >"$MOCK_LOG"
-  export HOME="$ssh_home" SSH_PASSPHRASE='' SSH_FIXTURE="$fixture/scripts/osx.sh"
-  local script_path command='. "$SSH_FIXTURE"; setup_github_ssh'
+  export HOME="$ssh_home" SSH_PASSPHRASE='' SSH_FIXTURE="$fixture/scripts/osx.sh" LOG_FIXTURE="$fixture/scripts/log.sh"
+  local script_path command='. "$LOG_FIXTURE"; . "$SSH_FIXTURE"; setup_github_ssh'
   script_path=$(command -v script)
   case $(uname -s) in
     Darwin) set -- -q /dev/null bash -c "$command" ;;
@@ -331,9 +353,10 @@ output 'stow native stow'
 count '|' 1
 ok install.sh --remote
 count '|update' 1
-count 'apt-get|install|' 1
-before 'apt-cache|policy|tmux' 'apt-get|install|'
-called 'apt-get|install|-y|--no-install-recommends|git|ca-certificates|neovim|stow|tmux'
+count 'apt-get|install|' 2
+before 'apt-get|install|-y|--no-install-recommends|git|stow' 'stow|--simulate|'
+before 'stow|--dir|' 'apt-cache|policy|tmux'
+called 'apt-get|install|-y|--no-install-recommends|ca-certificates|neovim|tmux'
 [[ $(grep -cF 'stow|--' "$MOCK_LOG") == 2 &&
    $(grep -cE '^stow\|.*\|--stow\|nvim\|tmux$' "$MOCK_LOG") == 2 ]] ||
   fail 'remote linked groups other than tmux and nvim'
@@ -349,17 +372,24 @@ not_called 'apt-get|'
 not_called 'apt-cache|'
 count 'stow|' 2
 MOCK_APT_INSTALLED=git ok install.sh --remote
-called 'apt-get|install|-y|--no-install-recommends|ca-certificates|neovim|stow|tmux'
+called 'apt-get|install|-y|--no-install-recommends|ca-certificates|neovim|tmux'
 not_called 'apt-cache|policy|git'
 MOCK_APT_MISS=tmux reject install.sh --remote
 output 'tmux [native/tmux]: no apt candidate'
-not_called 'apt-get|install|'
-not_called 'stow|--'
+count 'apt-get|install|' 1 # Only Git and Stow are installed.
+before 'stow|--dir|' 'apt-cache|policy|tmux'
+MOCK_STOW_FAIL=1 reject install.sh --remote
+count 'apt-get|install|' 1
+not_called 'apt-cache|policy|tmux'
 MOCK_DPKG_FAIL=1 reject install.sh --remote
 output 'command failed: dpkg-query'
 not_called 'apt-get|'
 MOCK_APT_INSTALL_FAIL=1 reject install.sh --remote
-output 'apt-get install -y --no-install-recommends git ca-certificates neovim stow tmux'
+output 'apt-get install -y --no-install-recommends git stow'
+not_called 'apt-cache|policy|tmux'
+not_called 'stow|--'
+MOCK_APT_INSTALLED=git MOCK_APT_INSTALL_FAIL=1 reject install.sh --remote
+output 'apt-get install -y --no-install-recommends stow'
 not_called 'stow|--'
 # Compare the actual bootstrap command with each family's listed targets.
 for distro in debian arch; do
@@ -369,16 +399,20 @@ for distro in debian arch; do
   targets=$(awk '$1 == "bootstrap" && $5 == "native" {print $6}' "$tmp/output" | paste -sd '|' -)
   if [[ $distro == debian ]]; then
     output 'Profile: full (deb-linux; native=apt)'
-    [[ $targets == 'build-essential|ca-certificates|curl|file|git|procps' ]] || fail 'Debian inventory'
+    [[ $targets == 'build-essential|ca-certificates|curl|file|git|stow|procps' ]] || fail 'Debian inventory'
     MOCK_APT_INSTALLED='' ok install.sh
-    called "apt-get|install|-y|--no-install-recommends|$targets"
+    before "apt-get|install|-y|--no-install-recommends|$targets" 'brew|--version'
+    before 'brew|--version' 'stow|--simulate|'
+    not_called 'brew|install|--formula|stow'
     not_called 'pacman|'
   else
     output 'Profile: full (arch-linux; native=pacman)'
-    [[ $targets == 'base-devel|ca-certificates|curl|file|git|procps-ng' ]] || fail 'Arch inventory'
+    [[ $targets == 'base-devel|ca-certificates|curl|file|git|stow|procps-ng' ]] || fail 'Arch inventory'
     ok install.sh
     before "pacman|-S|--needed|--noconfirm|$targets" 'brew|--version'
-    before 'brew|--version' '|cargo|install|'
+    before 'brew|--version' 'stow|--simulate|'
+    before 'stow|--dir|' '|cargo|install|'
+    not_called 'brew|install|--formula|stow'
     not_called 'apt-'
   fi
 done
@@ -387,18 +421,20 @@ printf 'ID=derivative\nID_LIKE="other arch"\n' >"$release"
 ok install.sh --remote --list
 output 'Profile: remote (arch-linux; native=pacman)'
 count '|' 1
-[[ $(awk '$5 == "native" {print $6}' "$tmp/output" | paste -sd '|' -) == 'git|ca-certificates|neovim|stow|tmux' ]] || fail 'Arch remote inventory'
+[[ $(awk '$5 == "native" {print $6}' "$tmp/output" | paste -sd '|' -) == 'git|stow|ca-certificates|neovim|tmux' ]] || fail 'Arch remote inventory'
 ok install.sh --remote
-count 'pacman|-Qq' 1
-count 'pacman|-S|' 1
-before 'pacman|-Si|tmux' 'pacman|-S|--needed|--noconfirm|git|ca-certificates|neovim|stow|tmux'
+count 'pacman|-Qq' 2
+count 'pacman|-S|' 2
+before 'pacman|-S|--needed|--noconfirm|git|stow' 'stow|--simulate|'
+before 'stow|--dir|' 'pacman|-Si|tmux'
+called 'pacman|-S|--needed|--noconfirm|ca-certificates|neovim|tmux'
 count '|--stow|nvim|tmux' 2
 not_called 'brew|'
 not_called 'apt-'
 not_called 'rustup|'
 MOCK_PACMAN_INSTALLED=git ok install.sh --remote
 not_called 'pacman|-Si|git'
-called 'pacman|-S|--needed|--noconfirm|ca-certificates|neovim|stow|tmux'
+called 'pacman|-S|--needed|--noconfirm|ca-certificates|neovim|tmux'
 MOCK_PACMAN_INSTALLED=$'git\nca-certificates\nneovim\nstow\ntmux' ok install.sh --remote
 not_called 'pacman|-S'
 count 'stow|' 2
@@ -407,8 +443,8 @@ output 'command failed: pacman -Qq'
 not_called 'pacman|-S'
 MOCK_PACMAN_MISS=tmux reject install.sh --remote
 output 'tmux [native/tmux]'
-not_called 'pacman|-S|'
-not_called 'stow|--'
+count 'pacman|-S|' 1 # Only Git and Stow are installed.
+before 'stow|--dir|' 'pacman|-Si|tmux'
 MOCK_PACMAN_FAIL=1 reject install.sh --remote
 output 'pacman -S --needed --noconfirm'
 not_called 'stow|--'
@@ -452,20 +488,28 @@ printf '%s\n' '--adopt' >"$real_home/.stowrc"
 if HOME="$real_home" "$root/install.sh" --configs-only >"$tmp/output" 2>&1; then
   fail 'Stow missed a real conflict'
 fi
+output 'Stow: checking for conflicts (simulation only)...'
 output 'Move or back up'
 output '.config/nvim/init.lua'
+if grep -Eq 'Stow: (linking configs|configs linked successfully)' "$tmp/output"; then
+  fail 'Stow reported linking after a failed simulation'
+fi
 [[ ! -e $real_home/.tmux.conf && $(<"$real_home/.config/nvim/init.lua") == keep ]] || fail 'Stow conflict modified files'
 
 # Verify reruns preserve the backup and local Pi state.
 mv "$real_home/.config/nvim/init.lua" "$real_home/init.lua.backup"
 for attempt in 1 2; do
   HOME="$real_home" "$root/install.sh" --configs-only >"$tmp/output" 2>&1 || fail "real Stow attempt $attempt"
+  output 'Stow: checking for conflicts (simulation only)...'
+  output 'Stow: linking configs...'
+  output 'Stow: configs linked successfully.'
   [[ -L $real_home/.tmux.conf && -L $real_home/.config/nvim/init.lua && -L $real_home/.pi/agent/settings.json ]] || fail 'missing links'
   [[ ! -L $real_home/.pi && ! -L $real_home/.pi/agent && $(<"$real_home/.pi/agent/auth.json") == private &&
      $(<"$real_home/.pi/agent/sessions/test") == session && $(<"$real_home/init.lua.backup") == keep ]] || fail 'local state changed'
 done
 
 # A fresh install folds Pi's resource directories, but never its state boundaries.
+. scripts/log.sh
 . scripts/stow.sh
 pi_agent="$fixture/stow/pi/.pi/agent"
 pi_home="$tmp/pi-home"

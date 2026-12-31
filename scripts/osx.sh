@@ -2,7 +2,7 @@
 
 # Apply the full profile's macOS preferences without restarting.
 setup_osx() {
-  printf 'Configuring macOS defaults\n'
+  log info 'Configuring macOS defaults...'
 
   # Avoid creating .DS_Store files on network volumes
   defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
@@ -45,19 +45,21 @@ setup_osx() {
 # The opt-in variable's value is never used as a passphrase or comment.
 setup_github_ssh() {
   # Skip SSH setup without opt-in or terminal input.
-  if [[ -z ${SSH_PASSPHRASE+x} || ! -t 0 ]]; then
-    return
+  [[ -n ${SSH_PASSPHRASE+x} ]] || return 0
+  if [[ ! -t 0 ]]; then
+    log warn 'Skipping GitHub SSH setup because it requires an interactive terminal.'
+    return 0
   fi
 
   # Refuse paths that could send keys into the checkout.
   if [[ -L $HOME/.ssh || ! -d $HOME/.ssh ]]; then
-    printf '%s\n' \
-      'SSH setup requires ~/.ssh to be a real directory, not a symlink.' \
-      'Move any existing ~/.ssh symlink or non-directory aside without deleting its target.' \
-      'Create ~/.ssh with mkdir -m 700 "$HOME/.ssh", restore any existing keys outside the checkout, then rerun the installer.' >&2
+    log error 'SSH setup requires ~/.ssh to be a real directory, not a symlink.'
+    log info 'Move any existing ~/.ssh symlink or non-directory aside without deleting its target.'
+    log info 'Create ~/.ssh with mkdir -m 700 "$HOME/.ssh", restore any existing keys outside the checkout, then rerun the installer.'
     return 1
   fi
 
+  log info 'Setting up GitHub SSH...'
   # Preserve existing key files and let ssh-keygen prompt.
   local key=$HOME/.ssh/id_ed25519
   if [[ ! -e $key && ! -L $key && ! -e $key.pub && ! -L $key.pub ]]; then
@@ -66,5 +68,5 @@ setup_github_ssh() {
 
   # Load the selected key and show how to copy its public half.
   ssh-add --apple-use-keychain "$key"
-  printf 'To add your key to GitHub: pbcopy < ~/.ssh/id_ed25519.pub\n'
+  log info 'To add your key to GitHub: pbcopy < ~/.ssh/id_ed25519.pub'
 }

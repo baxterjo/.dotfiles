@@ -4,6 +4,8 @@ export LC_ALL=C
 
 # Resolve the checkout and load the installer helpers.
 repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+# shellcheck source=scripts/log.sh
+. "$repo/scripts/log.sh"
 # shellcheck source=scripts/manifest.sh
 . "$repo/scripts/manifest.sh"
 # shellcheck source=scripts/stow.sh
@@ -12,22 +14,17 @@ repo=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 # Diagnostics shared by all package providers.
 
 fail() {
-  printf 'dotfiles: %s\n' "$*" >&2
+  log error "$@"
   exit 1
 }
 
 # Print the failing command with shell quoting and exit.
 # Args: $1 — operation context; $2... — command and arguments.
 command_failed() {
-  local context=$1
+  local context=$1 command
   shift
-
-  {
-    printf 'dotfiles: %s: command failed:' "$context"
-    printf ' %q' "$@"
-    printf '\n'
-  } >&2
-  exit 1
+  printf -v command ' %q' "$@"
+  fail "$context: command failed:$command"
 }
 
 # Run a command or exit with its operation context.
@@ -142,6 +139,7 @@ apt_run() {
 # Args: $1 — operation context.
 apt_update() {
   if ! $apt_updated; then
+    log info 'Refreshing APT package lists...'
     apt_run "$1" -o APT::Update::Error-Mode=any update
     apt_updated=true
   fi
@@ -206,6 +204,7 @@ install_apt_rows() {
 
   # Install the whole set only after every candidate has been checked.
   if [[ -n ${packages[0]:-} ]]; then
+    log info "Installing with APT: ${packages[*]}"
     apt_run "${contexts[*]}" install -y --no-install-recommends "${packages[@]}"
   fi
 }
@@ -229,6 +228,7 @@ install_pacman_rows() {
 
   if [[ -n ${packages[0]:-} ]]; then
     (( EUID == 0 )) || cmd=(sudo pacman)
+    log info "Installing with pacman: ${packages[*]}"
     run "${contexts[*]}: $advice" "${cmd[@]}" -S --needed --noconfirm "${packages[@]}"
   fi
 }
@@ -236,6 +236,7 @@ install_pacman_rows() {
 # Run a trusted repo-local step in this shell so it can update PATH.
 # Args: $1 — absolute script path.
 run_custom() {
+  log debug "Running bootstrap step: ${1##*/}"
   # shellcheck source=/dev/null
   . "$1" "$platform"
 }
@@ -250,32 +251,33 @@ install_native_rows() {
   esac
 }
 
-# Batch remote packages with bootstrap unless a custom step separates them.
-setup_packages() {
-  local phase i script
-  local -a phases=(bootstrap) steps=() native_rows=()
-  if [[ $profile == remote ]]; then
-    phases+=(packages)
-  fi
-  for phase in "${phases[@]}"; do
-    for i in "${!manifest_line[@]}"; do
-      matches "$i" && [[ ${manifest_phase[i]} == "$phase" ]] || continue
-      if [[ ${manifest_provider[i]} == custom ]]; then
-        script=$repo/scripts/${manifest_package[i]}.sh
-        [[ -f $script && -r $script ]] || fail "$(row_context "$i"): cannot read $script"
-      fi
-      steps+=("$i")
-    done
+# Check selected custom scripts before changing anything.
+validate_custom_steps() {
+  local i script
+  for i in "${!manifest_line[@]}"; do
+    matches "$i" && [[ ${manifest_provider[i]} == custom ]] || continue
+    script=$repo/scripts/${manifest_package[i]}.sh
+    [[ -f $script && -r $script ]] || fail "$(row_context "$i"): cannot read $script"
   done
+}
 
-  for i in ${steps[@]+"${steps[@]}"}; do
+# Run one phase in manifest order, batching adjacent native packages.
+setup_packages() {
+  local phase=$1 i
+  local -a native_rows=()
+  for i in "${!manifest_line[@]}"; do
+    matches "$i" && [[ ${manifest_phase[i]} == "$phase" ]] || continue
     if [[ ${manifest_provider[i]} == native ]]; then
       native_rows+=("$i")
-    else
-      install_native_rows ${native_rows[@]+"${native_rows[@]}"}
-      native_rows=()
-      run_custom "$repo/scripts/${manifest_package[i]}.sh"
+      continue
     fi
+    install_native_rows ${native_rows[@]+"${native_rows[@]}"}
+    native_rows=()
+    case ${manifest_provider[i]} in
+      custom) run_custom "$repo/scripts/${manifest_package[i]}.sh" ;;
+      brew-formula) install_brew brew-formula "${manifest_package[i]}" "$(row_context "$i")" ;;
+      *) fail "$(row_context "$i"): unsupported provider for $phase" ;;
+    esac
   done
   install_native_rows ${native_rows[@]+"${native_rows[@]}"}
 }
@@ -292,9 +294,11 @@ install_brew() {
 
   installed=$(brew list "--$kind" -1) || command_failed "$context" brew list "--$kind" -1
   if [[ $'\n'$installed$'\n' == *$'\n'"$package"$'\n'* ]]; then
+    log debug "Already installed with Homebrew: $package"
     return 0
   fi
 
+  log info "Installing with Homebrew: $package"
   # Approve Homebrew's install plan without bypassing macOS or sudo prompts.
   HOMEBREW_NO_ASK=1 run "$context" brew install "--$kind" "$package"
 }
@@ -350,6 +354,10 @@ full_packages() {
     deferred+=("$i")
   done
 
+  if [[ -n ${deferred[0]:-} ]]; then
+    log info 'Installing language tools and toolchain components...'
+  fi
+
   # Prepare stable Rust only if deferred work needs it.
   for i in ${deferred[@]+"${deferred[@]}"}; do
     case ${manifest_provider[i]} in
@@ -401,23 +409,30 @@ main() {
     return
   fi
 
-  # Install and link only what the profile selects.
-  setup_packages
+  log info "Starting $profile installation ($target)."
+  validate_custom_steps
+  log info 'Preparing installation prerequisites...'
+  setup_packages bootstrap
+
+  # Link configs before applications can create conflicting defaults.
+  stow_configs "$repo/stow" "$profile"
+
+  log info 'Installing applications and tools...'
   if [[ $profile == remote ]]; then
-    stow_configs "$repo/stow" remote
+    setup_packages packages
   else
     full_packages
-    stow_configs "$repo/stow"
 
     # Apply preferences only after packages and links are in place.
     if [[ $platform == macos ]]; then
       # shellcheck source=scripts/osx.sh
       . "$repo/scripts/osx.sh"
       setup_osx
-      printf 'macOS defaults applied; restart when convenient.\n'
+      log success 'macOS defaults applied; restart when convenient.'
       setup_github_ssh
     fi
   fi
+  log success "$profile installation complete."
 }
 
 main "$@"

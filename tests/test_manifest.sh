@@ -46,7 +46,8 @@ for row in \
   'packages linux remote git brew-formula git' \
   'packages all both git native git' \
   'packages macos remote git native git' \
-  'bootstrap linux full git brew-formula git' \
+  'bootstrap all full app cargo' \
+  'bootstrap macos full app brew-cask' \
   'bootstrap macos full git native' \
   'bootstrap linux remote homebrew custom' \
   'bootstrap linux full homebrew custom ../homebrew' \
@@ -120,12 +121,13 @@ for i in "${!manifest_line[@]}"; do
 done
 
 # Compare the collected sets with the inventory each profile promises.
-[[ ${remote[*]} == 'git ca-certificates neovim stow tmux' ]] || fail 'changed remote inventory'
+[[ ${remote[*]} == 'git stow ca-certificates neovim tmux' ]] || fail 'changed remote inventory'
 expected_bootstrap=(
   deb-linux/full/native/build-essential arch-linux/full/native/base-devel
   linux/full/native/ca-certificates linux/full/native/curl linux/full/native/file
-  linux/both/native/git deb-linux/full/native/procps arch-linux/full/native/procps-ng
-  linux/full/custom/homebrew macos/full/custom/homebrew
+  linux/both/native/git linux/both/native/stow
+  deb-linux/full/native/procps arch-linux/full/native/procps-ng
+  linux/full/custom/homebrew macos/full/custom/homebrew macos/full/brew-formula/stow
 )
 [[ ${bootstrap[*]} == "${expected_bootstrap[*]}" ]] || fail 'changed bootstrap inventory'
 [[ ${langs[*]} == 'cargo-audit --features=fix cargo-edit cargo-expand cargo-llvm-cov cargo-nextest cargo-update' ]] || fail 'changed language inventory'
