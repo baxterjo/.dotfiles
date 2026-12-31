@@ -92,6 +92,7 @@ The launcher clones into `~/.dotfiles`; choose HTTPS if GitHub SSH isn't set up.
 ```
 
 Keep the checkout or archive in place: Stow links point into it.
+
 If Stow reports conflicts, back up the reported paths and rerun.
 
 ## License / Credits

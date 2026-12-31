@@ -5,6 +5,8 @@ stow/nvim/.config/nvim/lazy-lock.json
 *.dylib
 # Any config file that is local to this machine gets ignored.
 stow/**/*local*
+# Package-level Stow rules are shared, not machine-local config.
+!stow/*/.stow-local-ignore
 
 # Only share Pi preferences and custom resources, never auth or runtime data.
 stow/pi/.pi/agent/*

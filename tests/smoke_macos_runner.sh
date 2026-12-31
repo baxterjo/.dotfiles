@@ -99,7 +99,8 @@ verify_packages() (
 
 # Args: $1 — Stow group; $2 — path relative to HOME.
 check_link() {
-  [[ -L $HOME/$2 && $HOME/$2 -ef $repo/stow/$1/$2 ]] || fail "incorrect link: $2"
+  # A folded parent can provide the link even when the leaf is not a symlink.
+  [[ $HOME/$2 -ef $repo/stow/$1/$2 ]] || fail "incorrect link: $2"
 }
 
 verify_install() {

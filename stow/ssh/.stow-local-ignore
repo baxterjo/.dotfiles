@@ -1,0 +1,2 @@
+# Share only the SSH config, never keys or other local state.
+^/\.ssh/(?!config(?:/|$))[^/]+$

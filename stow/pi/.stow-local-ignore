@@ -1,0 +1,3 @@
+# Share only the agent's preferences and resources, not credentials or runtime state.
+^/\.pi/(?!agent(?:/|$))[^/]+$
+^/\.pi/agent/(?!(?:settings\.json|AGENTS\.md|keybindings\.json|extensions|skills|prompts|themes)(?:/|$))[^/]+$

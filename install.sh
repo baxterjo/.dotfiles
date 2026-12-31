@@ -5,7 +5,7 @@ set -euo pipefail
 # scripts/install.sh. It can also be run directly from a pipe.
 
 fail() {
-  printf '%s\n' "$*" >&2
+  printf 'dotfiles [ERROR] %s\n' "$*" >&2
   exit 1
 }
 
@@ -33,7 +33,7 @@ prepare_clone_git() {
       open_prompt_input ||
         fail 'Command Line Tools are required. Run this installer from a terminal on the Mac.'
 
-      printf '%s\n' 'Opening the macOS Command Line Tools installer…' >&2
+      printf '%s\n' 'dotfiles [INFO] Opening the macOS Command Line Tools installer…' >&2
       xcode-select --install </dev/null ||
         fail 'Could not start Command Line Tools installation. If it is already in progress, finish it and rerun.'
 
@@ -61,6 +61,9 @@ clone_checkout() {
   local destination=$1 choice
   local ssh_url=git@github.com:baxterjo/.dotfiles.git
   local https_url=https://github.com/baxterjo/.dotfiles.git
+
+  # The logging utility isn't available yet when bootstrapping from a pipe.
+  printf 'dotfiles [INFO] Cloning dotfiles into %s...\n' "$destination" >&2
 
   # Keep Git from reading the launcher when the script is piped into Bash.
   if git clone -- "$ssh_url" "$destination" </dev/null; then
@@ -144,8 +147,10 @@ main() {
 
     # Link configs without loading the manifest or running the installer.
     if $configs_only; then
-      [[ -n $repo && -f $repo/scripts/stow.sh && -d $repo/stow ]] ||
+      [[ -n $repo && -f $repo/scripts/log.sh && -f $repo/scripts/stow.sh && -d $repo/stow ]] ||
         fail '--configs-only requires a local checkout or extracted archive.'
+      # shellcheck source=scripts/log.sh
+      . "$repo/scripts/log.sh"
       # shellcheck source=scripts/stow.sh
       . "$repo/scripts/stow.sh"
       stow_configs "$repo/stow"

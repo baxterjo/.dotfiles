@@ -86,10 +86,13 @@ manifest_load() {
     # Limit each phase to the providers that the runner handles there.
     case $phase in
       bootstrap)
-        if [[ $provider != native && $provider != custom ]]; then
-          manifest_error "$file" "$number" 'bootstrap requires native or custom'
-          return 1
-        fi
+        case $provider in
+          native|custom|brew-formula) ;;
+          *)
+            manifest_error "$file" "$number" 'bootstrap requires native, custom, or brew-formula'
+            return 1
+            ;;
+        esac
         ;;
       packages)
         case $provider in

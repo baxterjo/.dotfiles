@@ -93,12 +93,14 @@ planned_remote() {
   fi
 }
 
-# Verify a home symlink points back into its Stow group.
+# Verify a home path resolves into its Stow group, possibly via a folded parent.
 # Args: $1 — Stow group; $2 — relative home path.
 check_link() {
   local group=$1 path=$2
-  test -L "$HOME/$path"
-  test "$(readlink -f "$HOME/$path")" = "/dotfiles/stow/$group/$path"
+  if [[ ! -e $HOME/$path || $(readlink -f "$HOME/$path") != "/dotfiles/stow/$group/$path" ]]; then
+    printf 'Incorrect Stow link: %s (expected group %s)\n' "$path" "$group" >&2
+    return 1
+  fi
 }
 
 # Check the remote package set and reject extra tools or links.
@@ -120,10 +122,15 @@ verify_remote() {
     fi
   done
 
-  # Only tmux and Neovim links should exist in the remote test home.
+  # Keep the shared config directory real; only link tmux and Neovim.
+  test -d "$HOME/.config" && test ! -L "$HOME/.config" || {
+    printf 'Expected a real ~/.config directory\n' >&2
+    return 1
+  }
   while IFS= read -r path; do
     case $path in
-      .tmux.conf|.config/nvim/*) ;;
+      .tmux.conf) check_link tmux "$path" ;;
+      .config/nvim|.config/nvim/*) check_link nvim "$path" ;;
       *)
         printf 'Unexpected remote Stow link: %s\n' "$path" >&2
         exit 1
@@ -224,7 +231,6 @@ for attempt in 1 2; do
   /dotfiles/install.sh "$@" </dev/null
   check_link tmux .tmux.conf
   check_link nvim .config/nvim/init.lua
-  test ! -L "$HOME/.config/nvim"
   test "$(<unrelated)" = 'preserve me'
   "verify_$profile"
 done
